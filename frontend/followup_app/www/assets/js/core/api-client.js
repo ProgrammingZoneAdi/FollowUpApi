@@ -53,6 +53,9 @@
     put(path, data) {
       return request({ path, method: "PUT", data });
     },
+    patch(path, data) {
+      return request({ path, method: "PATCH", data });
+    },
     delete(path) {
       return request({ path, method: "DELETE" });
     }

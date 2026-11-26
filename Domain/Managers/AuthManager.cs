@@ -52,7 +52,7 @@ public sealed class AuthManager : IAuthManager
                 appUser =>
                     !appUser.IsDeleted
                     && (isEmail
-                        ? EF.Functions.ILike(appUser.Email, normalizedIdentification)
+                        ? appUser.Email.ToLower() == normalizedIdentification
                         : appUser.Mobile == normalizedIdentification),
                 cancellationToken);
 

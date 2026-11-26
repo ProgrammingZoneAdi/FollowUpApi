@@ -25,7 +25,7 @@
     return navigation
       .map(
         (item) => `
-          <a class="nav-link${activePath === item.path ? " is-active" : ""}" href="#${item.path}">
+          <a class="nav-link${activePath === item.path ? " is-active" : ""}" href="#${item.path}" ${activePath === item.path ? 'aria-current="page"' : ""}>
             <span class="nav-icon" aria-hidden="true">${item.icon}</span>
             <span>${item.label}</span>
           </a>`
@@ -65,15 +65,14 @@
                 <p>${FollowUp.escapeHtml(options.subtitle || "Keep every next action visible.")}</p>
               </div>
               <div class="topbar-actions">
-                <button class="icon-button" aria-label="Notifications">♢</button>
-                <button class="avatar-button" id="profile-button" type="button">
+                <button class="avatar-button" id="profile-button" type="button" aria-label="Open account settings" title="Account settings">
                   <span class="avatar">${FollowUp.escapeHtml(initials(user.name))}</span>
                   <span class="avatar-label">${FollowUp.escapeHtml(user.name)}</span>
                 </button>
+                <button class="button button-secondary" id="logout-button" type="button">Log out</button>
               </div>
             </header>
             <div class="page-content" id="page-content">
-              <p class="demo-note">Login, Add Team User and Team listing are live. Dashboard and leads still show demo data; other features are being connected.</p>
               ${options.content}
             </div>
           </main>
@@ -83,7 +82,8 @@
       $("#mobile-menu").on("click", () => $("body").addClass("sidebar-open"));
       $("#sidebar-scrim").on("click", () => $("body").removeClass("sidebar-open"));
       $(".nav-link").on("click", () => $("body").removeClass("sidebar-open"));
-      $("#profile-button").on("click", () => {
+      $("#profile-button").on("click", () => FollowUp.router.navigate("/settings"));
+      $("#logout-button").on("click", () => {
         if (window.confirm("Log out of FollowUp?")) {
           FollowUp.storage.clearSession();
           FollowUp.router.navigate("/login");

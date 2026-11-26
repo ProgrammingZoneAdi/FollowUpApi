@@ -55,6 +55,22 @@
         active_company_id: session.companies[0]?.company_id || null
       }));
     },
+    updateProfile(user, token) {
+      const session = this.getSession();
+      if (!session || session.access_token !== token || session.user.user_id !== user.user_id) return;
+      session.user = { ...session.user, name: user.name, email: user.email, mobile: user.mobile };
+      const target = window.sessionStorage.getItem(keys.session) ? window.sessionStorage : window.localStorage;
+      target.setItem(keys.session, JSON.stringify(session));
+    },
+    updateCompanyName(companyId, name, token) {
+      const session = this.getSession();
+      if (!session || session.access_token !== token) return;
+      const company = session.companies.find(item => item.company_id === companyId);
+      if (!company) return;
+      company.company_name = name;
+      const target = window.sessionStorage.getItem(keys.session) ? window.sessionStorage : window.localStorage;
+      target.setItem(keys.session, JSON.stringify(session));
+    },
     getUser() {
       const session = this.getSession();
       const company = this.getCompany();

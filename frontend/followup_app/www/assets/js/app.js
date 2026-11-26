@@ -12,8 +12,12 @@
     requiresAuth: false,
     render: FollowUp.onboardView.render
   });
-  FollowUp.router.register("/leads", { render: FollowUp.leadsView.render });
+  FollowUp.router.register("/leads", { render: FollowUp.leadCreate.render });
+  FollowUp.router.register("/follow-ups", { render: FollowUp.followUpAgenda.render });
   FollowUp.router.register("/team", { render: FollowUp.teamView.render });
+  FollowUp.router.register("/courses", { render: FollowUp.coursesView.render });
+  FollowUp.router.register("/sources", { render: FollowUp.sourcesView.render });
+  FollowUp.router.register("/settings", { render: FollowUp.profileView.render });
 
   Object.keys(FollowUp.featurePages.definitions).forEach((path) => {
     FollowUp.router.register(path, {

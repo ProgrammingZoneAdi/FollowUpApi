@@ -1,0 +1,52 @@
+FollowUp QA audit — 25 November 2026
+
+Scope and evidence
+- Isolated QA companies created in the configured local database, marked "QA audit".
+- Existing customer tenants were not intentionally modified.
+- The final live API smoke run issued 42 successful assertions across all 32 planned endpoint operations plus negative/role checks, against freshly compiled source changes.
+- Wildcard email regression: old binary HTTP 200, patched binary HTTP 401; exact email still HTTP 200.
+- Source build with existing restored packages passed (0 errors); updated package restore remains blocked, so vulnerability warning is still present.
+- Included company onboarding/login/profile/password; company updates; user roles; course/source/lead CRUD; assignment/status; follow-up creation/history; today/overdue/upcoming; dashboard.
+- Counsellor company-update rejected (403); unassigned lead detail rejected (404); invalid follow-up rejected (400).
+- This is smoke coverage, NOT exhaustive penetration, concurrency, load or mobile-device testing.
+- Four QA companies remain from two interrupted attempts and two completed attempts. In completed runs, generated lead/course/source/staff memberships were deactivated. No company cleanup endpoint exists.
+
+Reproduced defects and patches
+1. Email login used PostgreSQL ILIKE: a wildcard identifier matched an account with its correct password. Reproduced HTTP 200 using the generated QA account. Replaced with exact case-insensitive equality. Also corrected exact-match checks in onboarding/member linking; ordinary search remains pattern-based.
+2. Service worker cached error responses, used index.html as a fallback for missing scripts, and deleted unrelated same-origin caches. Added success-only caching, same-origin shell allowlist, navigation-only fallback and prefix-scoped cleanup. Regression tests pass.
+3. Microsoft.OpenApi transitive 2.0.0 is affected by GHSA-v5pm-xwqc-g5wc. Added explicit patched 2.7.5 reference. Restore is blocked by local NuGet.Config permissions; this dependency update is NOT yet verified/resolved in restored assets.
+
+Test commands
+- frontend/followup_app: npm test (script syntax/assets/module checks plus service-worker regressions).
+- Optional destructive-to-generated-data-only integration test: set ALLOW_QA_COMPANY=yes, then npm run test:api. Creates a NEW tenant on every run. FOLLOWUP_TEST_URL chooses API URL. Do not run against production.
+- .NET restore/build must be rerun from a terminal with access to the user's NuGet configuration.
+
+Limits and open findings
+- Browser login page visually inspected at the available narrow viewport. Automation inputs/sign-in did not produce a reliable transition; subsequent CDP evaluation timed out. Authenticated UI clicks, responsive breakpoints, Android and iOS are NOT signed off.
+- GET list calls without page/page_size returned HTTP 400; current frontend sends both. Make pagination defaults truly optional or document required query parameters before public API release.
+- Local restricted-host EventLog permission errors masked a request error; using a test process with EventLog provider disabled exposed the actual HTTP response. Console logging stayed enabled. DataProtection key-directory access warning remains environment-specific.
+- Existing JWTs remain valid after a password change. Implement security-stamp/token revocation policy before a broad launch.
+- No login rate limiting/account recovery, production backup/restore proof, load testing or monitoring sign-off was established.
+- Scalar/OpenAPI currently mapped in all environments; restrict public production exposure deliberately.
+- Frontend apiBaseUrl is localhost:5211. Must use HTTPS deployed API URL in production; static JS does not automatically consume server environment variables.
+
+Release recommendation
+Limited supervised pilot with synthetic/non-sensitive data first. No claim of "100% tested" or production readiness.
+Suggested buyer hypothesis: small coaching/admission teams needing simple daily enquiry follow-up. Validate through interviews and paid pilots, not a numerical sales prediction.
+
+Hosting sequence (not deployed by this audit)
+1. Choose separate staging and production environments and domain.
+2. Build .NET 10 API Docker image; deploy managed web service with TLS.
+3. Create managed PostgreSQL in same provider region; configure encrypted connection and least-privileged account.
+4. Put ConnectionStrings__DefaultConnection and JWT issuer/audience/key in secret environment variables. Never frontend or Git.
+5. Run reviewed EF migrations once, after backup; keep rollback/restore procedure.
+6. Frontend root frontend/followup_app; build npm ci && npm run prepare:web; publish www. Set production apiBaseUrl; set Cors__AllowedOrigins__0 to exact frontend HTTPS origin.
+7. Configure DNS/TLS, restricted production API docs, health checks, rate limits, error logging, alerts and restore-tested backups.
+8. Re-run complete browser/role/tenant-isolation tests on staging before onboarding real customers.
+
+Sources checked
+https://github.com/advisories/GHSA-v5pm-xwqc-g5wc
+https://www.bigin.com/articles/bigin-india-pricing-clarification.html
+https://render.com/docs/docker
+https://render.com/docs/static-sites
+https://render.com/docs/postgresql-backups

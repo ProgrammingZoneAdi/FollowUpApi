@@ -45,7 +45,7 @@ public class CompanyManager : ICompanyManager
         }
 
         var companyAlreadyExists = await _dbContext.Companies.AsNoTracking()
-            .AnyAsync(company => !company.IsDeleted && EF.Functions.ILike(company.CompanyName, companyName) && company.Mobile == mobile, cancellationToken);
+            .AnyAsync(company => !company.IsDeleted && company.CompanyName.ToLower() == companyName.ToLower() && company.Mobile == mobile, cancellationToken);
 
         if (companyAlreadyExists)
         {
@@ -53,7 +53,7 @@ public class CompanyManager : ICompanyManager
         }
 
         var userAlreadyExists = await _dbContext.AppUsers.AsNoTracking()
-            .AnyAsync(user => !user.IsDeleted && (user.Mobile == mobile || EF.Functions.ILike(user.Email, email)), cancellationToken);
+            .AnyAsync(user => !user.IsDeleted && (user.Mobile == mobile || user.Email.ToLower() == email), cancellationToken);
 
         if (userAlreadyExists)
         {

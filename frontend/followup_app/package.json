@@ -5,6 +5,8 @@
   "description": "Cross-platform FollowUp client built with HTML, CSS, jQuery, PWA and Capacitor.",
   "type": "module",
   "scripts": {
+    "test": "node scripts/check-frontend.mjs && node scripts/check-cache.mjs",
+    "test:api": "node scripts/api-smoke.mjs",
     "prepare:web": "node scripts/copy-vendor.mjs",
     "start": "npm run prepare:web && http-server www -p 5173 -c-1",
     "sync": "npm run prepare:web && cap sync",

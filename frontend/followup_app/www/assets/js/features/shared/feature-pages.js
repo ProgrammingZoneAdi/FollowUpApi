@@ -3,26 +3,6 @@
 
   const FollowUp = window.FollowUp;
   const pages = {
-    "/follow-ups": {
-      title: "Follow-ups",
-      icon: "↗",
-      text: "The next endpoint will power an agenda of overdue, today and upcoming follow-ups."
-    },
-    "/courses": {
-      title: "Courses",
-      icon: "▤",
-      text: "Manage the courses or services that leads are interested in, including fee and duration."
-    },
-    "/sources": {
-      title: "Lead sources",
-      icon: "◇",
-      text: "Configure channels such as website, referral, walk-in and campaigns for conversion reporting."
-    },
-    "/settings": {
-      title: "Settings",
-      icon: "⚙",
-      text: "Company branding, feature flags, statuses and other client-specific configuration belong here."
-    }
   };
 
   FollowUp.featurePages = {

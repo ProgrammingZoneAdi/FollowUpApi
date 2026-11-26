@@ -1,85 +1,94 @@
 (function (window) {
   "use strict";
+  const F = window.FollowUp;
+  const metrics = [
+    ["total_leads", "Total leads", "Excludes deleted leads"],
+    ["active_leads", "Active leads", "Excludes Won and Lost"],
+    ["converted_leads", "Converted leads", "Won leads"],
+    ["conversion_rate", "Conversion rate", "Won / total leads"],
+    ["today_follow_ups", "Due today", "Full day in IST"],
+    ["overdue_follow_ups", "Overdue", "Before today in IST"],
+    ["upcoming_follow_ups", "Upcoming", "From tomorrow in IST"],
+    ["unscheduled_leads", "Unscheduled", "Active leads without an appointment"]
+  ];
 
-  const FollowUp = window.FollowUp;
+  function summary(companyId) {
+    return F.api.get(`/api/companies/${encodeURIComponent(companyId)}/dashboard/summary`);
+  }
 
-  function statusClass(status) {
-    return String(status).toLowerCase().replace(/\s+/g, "-");
+  function valid(data, companyId) {
+    return !!data && data.company_id === companyId && ["Company", "Assigned"].includes(data.scope)
+      && typeof data.summary_date === "string" && typeof data.time_zone === "string"
+      && typeof data.generated_at === "string" && !Number.isNaN(new Date(data.generated_at).getTime())
+      && metrics.every(([key]) => key === "conversion_rate"
+        ? Number.isFinite(data[key]) && data[key] >= 0 && data[key] <= 100
+        : Number.isInteger(data[key]) && data[key] >= 0)
+      && Array.isArray(data.pipeline) && data.pipeline.every(item => item && typeof item.status === "string" && Number.isInteger(item.count) && item.count >= 0)
+      && Array.isArray(data.next_follow_ups_today) && data.next_follow_ups_today.every(lead => lead && lead.company_id === companyId && lead.lead_id);
+  }
+
+  function markup(data) {
+    const e = F.escapeHtml;
+    const stats = metrics.map(([key, label, foot]) => `<article class="stat-card"><div class="stat-top"><span class="stat-label">${label}</span></div>
+      <div class="stat-value">${e(key === "conversion_rate" ? `${data[key].toFixed(2)}%` : data[key].toLocaleString("en-IN"))}</div><div class="stat-foot">${foot}</div></article>`).join("");
+    const pipeline = data.pipeline.map(item => `<tr><th scope="row">${e(item.status)}</th><td>${e(item.count)}</td></tr>`).join("");
+    const appointments = data.next_follow_ups_today.map((lead, index) => `<div class="followup-item"><div>
+      <div class="followup-name">${e(lead.lead_name)}</div><div class="followup-detail">${e(F.leadDetails.dateText(lead.next_follow_up_date))}</div>
+      <div class="followup-detail">${e(lead.course_name || "No course")} · ${e(lead.status)} · ${e(lead.assigned_to_name || "Unassigned")}</div></div>
+      <button class="button button-secondary dashboard-lead-details" data-index="${index}" type="button">View details</button></div>`).join("");
+    return `<p>${data.scope === "Company" ? "All company leads" : "Only leads assigned to you"} · Summary date: ${e(data.summary_date)} (${e(data.time_zone)}).</p>
+      <p>Generated: ${e(F.leadDetails.dateText(data.generated_at))}. Displayed appointment times use your device timezone.</p>
+      <section class="stats-grid" aria-label="Lead summary">${stats}</section>
+      <section class="dashboard-grid"><article class="panel"><header class="panel-header"><div><h3>Lead pipeline</h3><p>Current distribution across stages</p></div><a class="button button-ghost" href="#/leads">View all</a></header>
+        <div class="table-wrap"><table class="data-table"><caption>Lead counts by status</caption><thead><tr><th scope="col">Status</th><th scope="col">Leads</th></tr></thead><tbody>${pipeline}</tbody></table></div></article>
+        <article class="panel"><header class="panel-header"><div><h3>Next follow-ups today</h3><p>Up to 5 appointments remaining today (IST), earliest first. Earlier appointments remain in the Today queue.</p></div></header>
+          <div class="panel-body followup-list">${appointments || "<p>No more scheduled appointments today.</p>"}<a class="button button-ghost" href="#/follow-ups">View follow-up queues</a></div></article></section>`;
   }
 
   function render() {
-    const data = FollowUp.dashboardData;
-    const stats = data.stats
-      .map(
-        (item) => `
-          <article class="stat-card">
-            <div class="stat-top">
-              <span class="stat-label">${item.label}</span>
-              <span class="stat-icon" aria-hidden="true">${item.icon}</span>
-            </div>
-            <div class="stat-value">${item.value}</div>
-            <div class="stat-foot"><span class="positive">${item.foot}</span></div>
-          </article>`
-      )
-      .join("");
-
-    const pipeline = data.pipeline
-      .map(
-        (item) => `
-          <div class="pipeline-row">
-            <strong>${item.label}</strong>
-            <div class="bar-track"><div class="bar-fill w-${item.width}"></div></div>
-            <span>${item.count}</span>
-          </div>`
-      )
-      .join("");
-
-    const followUps = data.followUps
-      .map(
-        (item) => `
-          <div class="followup-item">
-            <div class="time-badge">${item.time}</div>
-            <div>
-              <div class="followup-name">${item.name}</div>
-              <div class="followup-detail">${item.detail}</div>
-            </div>
-            <span class="badge badge-${statusClass(item.status)}">${item.status}</span>
-          </div>`
-      )
-      .join("");
-
-    FollowUp.shell.render({
-      title: "Dashboard",
-      subtitle: "Saturday, 18 July · Here's what needs your attention.",
-      content: `
-        <div class="page-heading">
-          <div>
-            <h2>Good evening, Demo Owner</h2>
-            <p>Your pipeline is moving well. Six follow-ups are overdue; clearing those first will keep the day on track.</p>
-          </div>
-          <button class="button button-primary" id="dashboard-add-lead">＋ Add lead</button>
-        </div>
-        <section class="stats-grid">${stats}</section>
-        <section class="dashboard-grid">
-          <article class="panel">
-            <header class="panel-header">
-              <div><h3>Lead pipeline</h3><p>Current distribution across stages</p></div>
-              <a class="button button-ghost" href="#/leads">View all</a>
-            </header>
-            <div class="panel-body pipeline-bars">${pipeline}</div>
-          </article>
-          <article class="panel">
-            <header class="panel-header">
-              <div><h3>Next follow-ups</h3><p>Upcoming conversations today</p></div>
-            </header>
-            <div class="panel-body followup-list">${followUps}</div>
-          </article>
-        </section>
-      `
-    });
-
-    $("#dashboard-add-lead").on("click", () => FollowUp.router.navigate("/leads"));
+    const company = F.storage.getCompany();
+    if (!company) {
+      F.shell.render({ title: "Dashboard", content: '<section class="panel panel-body">No active company is available. Contact your administrator.</section>' });
+      return;
+    }
+    F.shell.render({ title: "Dashboard", subtitle: `Lead summary for ${company.company_name}`, content: `<section id="live-dashboard">
+      <div class="page-heading"><div><h2>Your workspace overview</h2><p>Live company data. Refresh to fetch the latest summary.</p></div><div class="toolbar"><button class="button button-secondary dashboard-refresh" type="button">Refresh summary</button><a class="button button-primary" href="#/leads">＋ Add lead</a></div></div>
+      <p class="dashboard-state" role="status" aria-live="polite"></p><p class="dashboard-error" role="alert" hidden></p><button class="button button-secondary dashboard-retry" type="button" hidden>Retry summary</button>
+      <div class="dashboard-summary"></div><div class="lead-details-host"></div></section>` });
+    mount($("#live-dashboard"), company);
   }
 
-  FollowUp.dashboardView = { render };
+  function mount(root, company) {
+    const content = root.find(".dashboard-summary"), message = root.find(".dashboard-state"), error = root.find(".dashboard-error"), retry = root.find(".dashboard-retry");
+    let sequence = 0, visibleLeads = [];
+    const details = F.leadDetails.mount(root.find(".lead-details-host"), company, load);
+    function load() {
+      if (!root[0].isConnected) return;
+      if (!F.storage.getToken()) { F.router.navigate("/login"); return; }
+      if (F.storage.getCompany()?.company_id !== company.company_id) { F.router.navigate("/dashboard"); return; }
+      const id = ++sequence;
+      const current = () => id === sequence && root[0].isConnected;
+      visibleLeads = []; content.empty(); root.attr("aria-busy", "true"); message.text("Loading dashboard summary…");
+      error.text("").prop("hidden", true); retry.prop("hidden", true);
+      summary(company.company_id).done(data => {
+        if (!current()) return;
+        if (!valid(data, company.company_id)) {
+          message.text(""); error.text("Unexpected dashboard response. Please retry.").prop("hidden", false); retry.prop("hidden", false); return;
+        }
+        visibleLeads = data.next_follow_ups_today; content.html(markup(data));
+        message.text(data.total_leads ? "Summary loaded." : "No leads yet. Add your first lead to get started.");
+      }).fail(failure => {
+        if (!current()) return;
+        message.text(""); error.text(failure.message || "Unable to load dashboard summary.").prop("hidden", false); retry.prop("hidden", false);
+      }).always(() => { if (current()) root.removeAttr("aria-busy"); });
+    }
+    root.on("click", ".dashboard-lead-details", function () {
+      const lead = visibleLeads[Number($(this).attr("data-index"))];
+      if (lead) details.open(lead.lead_id);
+    });
+    root.find(".dashboard-refresh").on("click", load); retry.on("click", load);
+    load();
+  }
+
+  F.dashboardView = { render, summary, valid, markup, mount };
 })(window);

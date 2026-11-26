@@ -115,7 +115,7 @@ public sealed class UserManager : IUserManager
                 .Where(user =>
                     !user.IsDeleted
                     && (
-                        EF.Functions.ILike(user.Email, email)
+                        user.Email.ToLower() == email
                         || user.Mobile == mobile
                     ))
                 .ToListAsync(cancellationToken);

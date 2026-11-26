@@ -1,4 +1,4 @@
-const CACHE_NAME = "followup-shell-v5";
+const CACHE_NAME = "followup-shell-v36";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ const APP_SHELL = [
   "./assets/icons/app-icon.svg",
   "./assets/css/tokens.css",
   "./assets/css/app.css",
+  "./assets/css/polish.css",
   "./vendor/jquery/jquery.min.js",
   "./assets/js/config.js",
   "./assets/js/core/html.js",
@@ -17,7 +18,11 @@ const APP_SHELL = [
   "./assets/js/features/auth/auth.service.js",
   "./assets/js/features/auth/auth.view.js",
   "./assets/js/features/auth/onboard.view.js",
-  "./assets/js/features/dashboard/dashboard.data.js",
+  "./assets/js/features/auth/profile.view.js",
+  "./assets/js/features/auth/profile-editor.js",
+  "./assets/js/features/auth/change-password.js",
+  "./assets/js/features/company/company-details.js",
+  "./assets/js/features/company/company-editor.js",
   "./assets/js/features/dashboard/dashboard.view.js",
   "./assets/js/features/leads/leads.data.js",
   "./assets/js/features/leads/leads.view.js",
@@ -25,6 +30,23 @@ const APP_SHELL = [
   "./assets/js/features/team/team.service.js",
   "./assets/js/features/team/team-list.js",
   "./assets/js/features/team/team.view.js",
+  "./assets/js/features/courses/courses.service.js",
+  "./assets/js/features/courses/courses.view.js",
+  "./assets/js/features/courses/course-list.js",
+  "./assets/js/features/courses/course-editor.js",
+  "./assets/js/features/sources/sources.service.js",
+  "./assets/js/features/sources/sources.view.js",
+  "./assets/js/features/sources/source-list.js",
+  "./assets/js/features/sources/source-editor.js",
+  "./assets/js/features/leads/lead-create.js",
+  "./assets/js/features/leads/lead-list.js",
+  "./assets/js/features/leads/lead-details.js",
+  "./assets/js/features/leads/lead-editor.js",
+  "./assets/js/features/leads/lead-assignment.js",
+  "./assets/js/features/leads/lead-status.js",
+  "./assets/js/features/leads/lead-followup.js",
+  "./assets/js/features/leads/followup-history.js",
+  "./assets/js/features/leads/followup-agenda.js",
   "./assets/js/app.js"
 ];
 
@@ -38,7 +60,7 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
+        Promise.all(keys.filter((key) => key.startsWith("followup-shell-") && key !== CACHE_NAME).map((key) => caches.delete(key)))
       )
   );
   self.clients.claim();
@@ -48,15 +70,21 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
 
   const requestUrl = new URL(event.request.url);
-  if (requestUrl.pathname.startsWith("/api/")) return;
+  if (requestUrl.origin !== self.location.origin || requestUrl.pathname.startsWith("/api/")) return;
+  const shellUrls = APP_SHELL.map(path => new URL(path, self.registration.scope).href);
+  if (event.request.mode !== "navigate" && !shellUrls.includes(requestUrl.href)) return;
 
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        if (response.ok && response.type !== "opaque") {
+          const copy = response.clone();
+          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy)).catch(() => {}));
+        }
         return response;
       })
-      .catch(() => caches.match(event.request).then((response) => response || caches.match("./index.html")))
+      .catch(async () => (await caches.match(event.request))
+        || (event.request.mode === "navigate" ? await caches.match("./index.html") : null)
+        || Response.error())
   );
 });

@@ -3,12 +3,19 @@
   const FollowUp = window.FollowUp;
   const escape = FollowUp.escapeHtml;
 
-  function rowsMarkup(rows) {
-    return rows.map((user) => {
+  function rowsMarkup(rows, company, currentUserId) {
+    return rows.map((user, index) => {
       const joined = new Date(user.joined_on);
+      const deactivateControl = FollowUp.team.canDeactivate(company, user, currentUserId)
+        ? `<button class="button button-secondary team-deactivate" data-index="${index}" type="button">Deactivate</button>`
+        : "—";
+      const roleControl = FollowUp.team.canChangeRole(company, user, currentUserId)
+        ? `<select class="field team-role" aria-label="New role for member ${index + 1}">${["Admin", "Counsellor", "Staff"].map((role) => `<option${role.toLowerCase() === String(user.role).toLowerCase() ? " selected" : ""}>${role}</option>`).join("")}</select>
+          <button class="button button-secondary team-save-role" data-index="${index}" type="button">Save role</button>`
+        : "—";
       return `<tr><td>${escape(user.name)}${user.is_primary_owner ? " <small>(Primary owner)</small>" : ""}</td>
         <td>${escape(user.email)}</td><td>${escape(user.mobile)}</td><td>${escape(user.role)}</td>
-        <td>${escape(user.status)}</td><td>${Number.isNaN(joined.getTime()) ? "—" : escape(joined.toLocaleDateString("en-IN"))}</td></tr>`;
+        <td>${escape(user.status)}</td><td>${Number.isNaN(joined.getTime()) ? "—" : escape(joined.toLocaleDateString("en-IN"))}</td><td>${roleControl}</td><td>${deactivateControl}</td></tr>`;
     }).join("");
   }
 
@@ -29,9 +36,10 @@
         </form>
         <p class="team-list-message" role="status" aria-live="polite"></p>
         <p class="team-list-error" role="alert" hidden></p>
+        <p class="team-role-result" role="status" aria-live="polite" hidden></p>
         <button class="button button-secondary team-retry" type="button" hidden>Retry</button>
         <div class="table-wrap" hidden><table class="data-table"><caption>Company members</caption>
-          <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Mobile</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Joined</th></tr></thead><tbody></tbody></table></div>
+          <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Mobile</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Joined</th><th scope="col">Change role</th><th scope="col">Membership</th></tr></thead><tbody></tbody></table></div>
         <div class="toolbar"><button class="button button-secondary team-prev" type="button" disabled>Previous</button>
           <span class="team-page" aria-live="polite"></span>
           <button class="button button-secondary team-next" type="button" disabled>Next</button></div>
@@ -48,9 +56,11 @@
     let sequence = 0;
     let totalPages = 0;
     let loading = false;
+    let savingRole = false;
+    let visibleRows = [];
 
     function load() {
-      if (!root[0].isConnected) return;
+      if (!root[0].isConnected || savingRole) return;
       const requestId = ++sequence;
       if (!FollowUp.storage.getToken()) {
         FollowUp.router.navigate("/login");
@@ -85,7 +95,8 @@
             load();
             return;
           }
-          root.find("tbody").html(rowsMarkup(data.rows));
+          visibleRows = data.rows;
+          root.find("tbody").html(rowsMarkup(data.rows, FollowUp.storage.getCompany(), FollowUp.storage.getUser().user_id));
           table.prop("hidden", data.rows.length === 0);
           message.text(data.rows.length ? `${data.total_count} member(s) found.` : "No members match these filters.");
           root.find(".team-page").text(totalPages ? `Page ${state.page} of ${totalPages}` : "0 results");
@@ -107,6 +118,7 @@
 
     filters.on("submit", function (event) {
       event.preventDefault();
+      if (savingRole) return;
       if (!this.reportValidity()) return;
       state = {
         page: 1,
@@ -117,8 +129,68 @@
       };
       load();
     });
-    previous.on("click", () => { if (!loading && state.page > 1) { state.page--; load(); } });
-    next.on("click", () => { if (!loading && state.page < totalPages) { state.page++; load(); } });
+    root.on("click", ".team-save-role, .team-deactivate", function () {
+      if (loading || savingRole) return;
+      const button = $(this);
+      const deactivating = button.hasClass("team-deactivate");
+      const user = visibleRows[Number(button.attr("data-index"))];
+      const activeCompany = FollowUp.storage.getCompany();
+      const notice = root.find(".team-role-result");
+      if (!FollowUp.storage.getToken()) {
+        FollowUp.router.navigate("/login");
+        return;
+      }
+      if (activeCompany?.company_id !== company.company_id
+        || !(deactivating ? FollowUp.team.canDeactivate(activeCompany, user, FollowUp.storage.getUser().user_id)
+          : FollowUp.team.canChangeRole(activeCompany, user, FollowUp.storage.getUser().user_id))) {
+        error.text("This member cannot be changed with your current session. Reload the page.").prop("hidden", false);
+        return;
+      }
+      const role = button.closest("tr").find(".team-role").val();
+      if (!deactivating && !["Admin", "Counsellor", "Staff"].includes(role)) return;
+      if (!deactivating && role.toLowerCase() === String(user.role).toLowerCase()) {
+        notice.text("This member already has the selected role.").prop("hidden", false);
+        return;
+      }
+      const confirmation = deactivating
+        ? `Deactivate ${user.name} in ${company.company_name}? They will lose access to this company. Their account and other company memberships will not be deleted. Any active assigned leads must be reassigned first.`
+        : `Change ${user.name}'s role from ${user.role} to ${role}?`;
+      if (!window.confirm(confirmation)) return;
+      savingRole = true;
+      let saved = false;
+      const previousDisabled = previous.prop("disabled");
+      const nextDisabled = next.prop("disabled");
+      root.find("button, select, input").prop("disabled", true);
+      button.text(deactivating ? "Deactivating…" : "Saving…");
+      error.text("").prop("hidden", true);
+      notice.text("").prop("hidden", true);
+      const request = deactivating
+        ? FollowUp.team.deactivate(company.company_id, user.user_id)
+        : FollowUp.team.updateRole(company.company_id, user.user_id, role);
+      request
+        .done((updated) => {
+          saved = true;
+          if (!root[0].isConnected) return;
+          notice.text(deactivating
+            ? `${updated.name}'s company membership is now ${updated.status}. Use the Inactive or All filter to view it.`
+            : `${updated.name}'s role updated to ${updated.role}.`).prop("hidden", false);
+        })
+        .fail((failure) => {
+          if (!root[0].isConnected) return;
+          error.text(failure.message || "Unable to update company member.").prop("hidden", false);
+        })
+        .always(() => {
+          savingRole = false;
+          if (!root[0].isConnected) return;
+          root.find("button, select, input").prop("disabled", false);
+          previous.prop("disabled", previousDisabled);
+          next.prop("disabled", nextDisabled);
+          button.text(deactivating ? "Deactivate" : "Save role");
+          if (saved) load();
+        });
+    });
+    previous.on("click", () => { if (!loading && !savingRole && state.page > 1) { state.page--; load(); } });
+    next.on("click", () => { if (!loading && !savingRole && state.page < totalPages) { state.page++; load(); } });
     retry.on("click", load);
     load();
     return () => { state.page = 1; load(); };

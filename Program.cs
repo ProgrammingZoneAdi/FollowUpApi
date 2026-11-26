@@ -78,7 +78,7 @@ builder.Services.AddAuthorization();
 var frontendOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
 if (builder.Environment.IsDevelopment())
 {
-    frontendOrigins = frontendOrigins.Concat(new[] { "http://localhost:5173", "http://127.0.0.1:5173" }).Distinct().ToArray();
+    frontendOrigins = frontendOrigins.Concat(new[] { "http://localhost:5173", "http://127.0.0.1:5173", "http://192.168.0.106:5173" }).Distinct().ToArray();
 }
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
 {

@@ -6,6 +6,23 @@
     canManage(company) {
       return !!company && ["owner", "admin"].includes(String(company.role).toLowerCase());
     },
+    canChangeRole(company, user, currentUserId) {
+      return this.canManage(company) && !!user && !!currentUserId && !user.is_primary_owner
+        && String(user.status).toLowerCase() === "active"
+        && String(user.user_id).toLowerCase() !== String(currentUserId).toLowerCase();
+    },
+    updateRole(companyId, userId, role) {
+      return FollowUp.api.patch(`/api/companies/${encodeURIComponent(companyId)}/users/${encodeURIComponent(userId)}/role`, { role });
+    },
+    canDeactivate(company, user, currentUserId) {
+      // Inactive memberships already have the desired state; no action is shown.
+      return this.canManage(company) && !!user && !!currentUserId && !user.is_primary_owner
+        && String(user.status).toLowerCase() === "active"
+        && String(user.user_id).toLowerCase() !== String(currentUserId).toLowerCase();
+    },
+    deactivate(companyId, userId) {
+      return FollowUp.api.delete(`/api/companies/${encodeURIComponent(companyId)}/users/${encodeURIComponent(userId)}`);
+    },
     validate(details) {
       if (!details.name || details.name.length > 150) return "Name is required and cannot exceed 150 characters.";
       if (!/^\d{10,15}$/.test(details.mobile)) return "Mobile number must contain 10 to 15 digits.";

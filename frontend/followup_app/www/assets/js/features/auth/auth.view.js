@@ -29,11 +29,16 @@
                 <input class="field" id="identification" autocomplete="username" required
                   placeholder="owner@example.com" />
               </label>
-              <label class="form-group">
-                <span class="form-label">Password</span>
+              <div class="form-group">
+                <label class="form-label" for="password">Password</label>
+                <div class="password-field">
                 <input class="field" id="password" type="password" autocomplete="current-password"
                   minlength="8" required placeholder="Enter your password" />
-              </label>
+                  <button class="password-toggle" id="toggle-password" type="button" aria-label="Show password" aria-controls="password" aria-pressed="false" title="Show password">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M3 3l18 18" hidden /></svg>
+                  </button>
+                </div>
+              </div>
               <div class="login-meta">
                 <label class="checkbox-row"><input id="remember-me" type="checkbox" /> Remember me</label>
               </div>
@@ -43,13 +48,20 @@
               <p id="login-error" role="alert" hidden></p>
             </form>
             <div class="demo-note">
-              Login and company registration are live. Other workspace data is still demo data.
+              One workspace for your leads, team and every next conversation.
             </div>
             <p><a href="#/onboard">Create your company account</a></p>
           </div>
         </section>
       </main>
     `);
+
+    $("#toggle-password").on("click", function () {
+      const visible = $("#password").attr("type") === "password";
+      $("#password").attr("type", visible ? "text" : "password");
+      $(this).attr("aria-pressed", String(visible)).attr("aria-label", visible ? "Hide password" : "Show password").attr("title", visible ? "Hide password" : "Show password");
+      $(this).find(".eye-slash").attr("hidden", visible ? null : "hidden");
+    });
 
     let submitting = false;
     function completeLogin(credentials) {
