@@ -2,8 +2,11 @@
 
 public class PaginationRequest
 {
-    public int PageNumber { get; set; } = 1;
-    public int PageSize { get; set; } = 50;
+    public const int DefaultPage = 1;
+    public const int DefaultPageSize = 20;
+    public const int MaxPageSize = 100;
+    public int PageNumber { get; set; } = DefaultPage;
+    public int PageSize { get; set; } = DefaultPageSize;
 
     public string? SearchText { get; set; }
 

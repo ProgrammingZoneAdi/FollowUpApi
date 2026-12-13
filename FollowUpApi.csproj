@@ -8,7 +8,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="WebPush" Version="1.0.13" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
+    <Compile Remove="tests/**/*.cs" />
+    <Content Remove="tests/**" />
+    <Content Remove="frontend/**;docs/**;.local-security-mail/**;artifacts/**;NuGet/**" />
+    <Content Update="appsettings.Development.json;appsettings.Jwt.example.json;NuGet.Config" CopyToPublishDirectory="Never" />
+    <None Remove="tests/**" />
     <PackageReference Include="Microsoft.OpenApi" Version="2.7.5" />
+    <PackageReference Include="libphonenumber-csharp" Version="9.0.44" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.9" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.9" />

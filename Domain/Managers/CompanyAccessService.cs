@@ -18,11 +18,14 @@ public sealed class CompanyAccessService : ICompanyAccessService
 
     public async Task<CompanyAccessResult> CheckAccessAsync(Guid companyId, Guid userId, IReadOnlyCollection<string> allowedRoles, CancellationToken cancellationToken = default)
     {
-        var membership = await _dbContext.LinkCompanyUsers.AsNoTracking().Where(link => !link.IsDeleted && link.CompanyId == companyId && link.UserId == userId && link.Status == ActiveStatus && link.Company != null && !link.Company.IsDeleted && link.Company.Status == ActiveStatus)
+        var memberships = await _dbContext.LinkCompanyUsers.AsNoTracking().Where(link => !link.IsDeleted && link.CompanyId == companyId && link.UserId == userId && link.Status == ActiveStatus && link.Company != null && !link.Company.IsDeleted && link.Company.Status == ActiveStatus
+                && link.User != null && !link.User.IsDeleted && link.User.Status == ActiveStatus)
             .Select(link => new
             {
                 link.Role
-            }).FirstOrDefaultAsync(cancellationToken);
+            }).Take(2).ToListAsync(cancellationToken);
+        if (memberships.Count > 1) return new CompanyAccessResult(CompanyAccessStatus.Forbidden);
+        var membership = memberships.SingleOrDefault();
 
 
         if(membership is null)

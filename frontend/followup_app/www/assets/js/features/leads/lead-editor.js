@@ -81,7 +81,7 @@
       saving = true; error.text("").prop("hidden", true);
       form.attr("aria-busy", "true").find("input, select, button").prop("disabled", true); save.text("Saving…");
       try {
-        await update(company.company_id, lead.lead_id, data);
+        await update(company.company_id, lead.lead_id, { ...data, expected_updated_on: lead.updated_on || lead.created_on });
         if (!root[0].isConnected) return;
         editing = false; saving = false; onSaved();
       } catch (failure) {

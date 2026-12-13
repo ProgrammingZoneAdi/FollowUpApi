@@ -21,23 +21,26 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="assets/css/tokens.css" />
     <link rel="stylesheet" href="assets/css/app.css" />
-    <link rel="stylesheet" href="assets/css/polish.css" />
   </head>
   <body>
-    <div id="app" aria-live="polite"></div>
+    <div id="network-status" class="network-status" role="status" hidden></div>
+    <div id="app"></div>
     <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
     <noscript>This application requires JavaScript.</noscript>
 
     <script src="vendor/jquery/jquery.min.js"></script>
-    <script src="assets/js/config.js"></script>
+  <script src="assets/js/runtime-config.js"></script>
+  <script src="assets/js/config.js"></script>
     <script src="assets/js/core/html.js"></script>
     <script src="assets/js/core/storage.js"></script>
     <script src="assets/js/core/api-client.js"></script>
     <script src="assets/js/core/router.js"></script>
     <script src="assets/js/components/toast.js"></script>
+    <script src="assets/js/components/ui.js"></script>
     <script src="assets/js/components/app-shell.js"></script>
     <script src="assets/js/features/auth/auth.service.js"></script>
     <script src="assets/js/features/auth/auth.view.js"></script>
+    <script src="assets/js/features/auth/recovery.view.js"></script>
     <script src="assets/js/features/auth/onboard.view.js"></script>
     <script src="assets/js/features/auth/profile.view.js"></script>
     <script src="assets/js/features/auth/profile-editor.js"></script>
@@ -45,8 +48,6 @@
     <script src="assets/js/features/company/company-details.js"></script>
     <script src="assets/js/features/company/company-editor.js"></script>
     <script src="assets/js/features/dashboard/dashboard.view.js"></script>
-    <script src="assets/js/features/leads/leads.data.js"></script>
-    <script src="assets/js/features/leads/leads.view.js"></script>
     <script src="assets/js/features/shared/feature-pages.js"></script>
     <script src="assets/js/features/team/team.service.js"></script>
     <script src="assets/js/features/team/team-list.js"></script>
@@ -60,6 +61,7 @@
     <script src="assets/js/features/sources/source-list.js"></script>
     <script src="assets/js/features/sources/source-editor.js"></script>
     <script src="assets/js/features/leads/lead-create.js"></script>
+    <script src="assets/js/features/leads/applicants.js"></script>
     <script src="assets/js/features/leads/lead-list.js"></script>
     <script src="assets/js/features/leads/lead-details.js"></script>
     <script src="assets/js/features/leads/lead-editor.js"></script>
@@ -68,6 +70,17 @@
     <script src="assets/js/features/leads/lead-followup.js"></script>
     <script src="assets/js/features/leads/followup-history.js"></script>
     <script src="assets/js/features/leads/followup-agenda.js"></script>
-    <script src="assets/js/app.js"></script>
+  <script src="assets/js/features/leads/data-transfer.js"></script>
+  <script src="assets/js/features/leads/workspace.js"></script>
+  <script src="assets/js/features/leads/education.js"></script>
+  <script src="assets/js/features/leads/notifications.js"></script>
+  <script src="assets/js/features/leads/capture.js"></script>
+  <script src="assets/js/features/leads/finance.js"></script>
+  <script src="assets/js/features/leads/whatsapp.js"></script>
+  <script src="assets/js/features/leads/automations.js"></script>
+  <script src="assets/js/features/dashboard/outcomes.js"></script>
+  <script src="assets/js/features/company/setup.js"></script>
+  <script src="assets/js/app.js"></script>
+
   </body>
 </html>

@@ -13,6 +13,7 @@ public static class LoginEndpoint
             .WithName("Login")
             .WithTags("Authentication")
             .AllowAnonymous()
+            .RequireRateLimiting("login")
             .Accepts<LoginRequest>("application/json")
             .Produces<ApiResponse<LoginResponse>>(StatusCodes.Status200OK)
             .Produces<ApiResponse<LoginResponse>>(StatusCodes.Status400BadRequest)

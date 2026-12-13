@@ -32,6 +32,9 @@ public sealed class DashboardSummaryResponse
     [JsonPropertyName("today_follow_ups")]
     public int TodayFollowUps { get; set; }
 
+    [JsonPropertyName("late_today_follow_ups")]
+    public int LateTodayFollowUps { get; set; }
+
     [JsonPropertyName("overdue_follow_ups")]
     public int OverdueFollowUps { get; set; }
 

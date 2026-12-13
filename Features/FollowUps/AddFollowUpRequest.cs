@@ -4,6 +4,9 @@ namespace FollowUpApi.Features.FollowUps;
 
 public sealed class AddFollowUpRequest
 {
+    [JsonPropertyName("expected_updated_on")]
+    public DateTimeOffset? ExpectedUpdatedOn { get; set; }
+
     [JsonPropertyName("follow_up_type")]
     public string FollowUpType { get; set; } = "Call";
 

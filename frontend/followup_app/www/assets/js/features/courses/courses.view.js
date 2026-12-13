@@ -18,7 +18,7 @@
       title: "Courses",
       subtitle: `Courses for ${company.company_name}`,
       content: `<div id="course-list"></div><section class="panel" ${FollowUp.courses.canManage(company) ? "" : "hidden"}>
-        <div class="panel-header"><div><h3>Create course</h3><p>This form saves a real course for your company.</p></div></div>
+        <div class="panel-header"><div><h3>Create course</h3><p>Add a course offered by your institute.</p></div></div>
         <div class="panel-body">
           <form class="login-form" id="create-course-form">
             <div class="form-grid">
@@ -80,7 +80,7 @@
           if (!form[0].isConnected) return;
           form[0].reset();
           refreshList();
-          success.text(`${course.course_name} created successfully. Status: ${course.status}. Course ID: ${course.course_id}`).prop("hidden", false);
+          success.text(`${course.course_name} created successfully. Status: ${course.status}.`).prop("hidden", false);
         })
         .fail((failure) => {
           if (!form[0].isConnected) return;

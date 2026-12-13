@@ -20,11 +20,13 @@ public sealed class LeadManager : ILeadManager
     private readonly AppDbContext _dbContext;
     private readonly ICompanyAccessService _companyAccessService;
     private readonly ILogger<LeadManager> _logger;
-    public LeadManager(AppDbContext dbContext, ICompanyAccessService companyAccessService, ILogger<LeadManager> logger)
+    private readonly IConfiguration _configuration;
+    public LeadManager(AppDbContext dbContext, ICompanyAccessService companyAccessService, ILogger<LeadManager> logger, IConfiguration configuration)
     {
         _dbContext = dbContext;
         _companyAccessService = companyAccessService;
         _logger = logger;
+        _configuration = configuration;
     }
 
     public async Task<ServiceResult<LeadResponse>> CreateLeadAsync(Guid companyId, Guid requestedByUserId, CreateLeadRequest request, CancellationToken cancellationToken = default)
@@ -55,7 +57,7 @@ public sealed class LeadManager : ILeadManager
             return ServiceResult<LeadResponse>.ValidationError("Lead name cannot exceed 150 characters");
         }
 
-        if(mobile.Length < 10 || mobile.Length > 15)
+        if (request.Mobile.Length > 80 || PhoneIdentity.Parse(request.Mobile, PhoneIdentity.DefaultRegion(_configuration)).Canonical == null)
         {
             return ServiceResult<LeadResponse>.ValidationError("Mobile number must contain between 10 and 15 digits");
         }
@@ -97,12 +99,13 @@ public sealed class LeadManager : ILeadManager
 
         try
         {
-            var duplicateMobileExists = await _dbContext.Leads.AsNoTracking().AnyAsync(lead => !lead.IsDeleted && lead.CompanyId == companyId && lead.Mobile == mobile, cancellationToken);
-
-            if (duplicateMobileExists)
-            {
-                return ServiceResult<LeadResponse>.Conflict("A lead with the same mobile number already exists in this company");
-            }
+            // Imports own the outer transaction so the enquiry and durable row result commit together.
+            await using var transaction = _dbContext.Database.CurrentTransaction == null
+                ? await _dbContext.Database.BeginTransactionAsync(cancellationToken) : null;
+            var compatibility = new ApplicantCompatibility(_dbContext, _configuration);
+            await compatibility.LockAsync(companyId, cancellationToken);
+            if (await _dbContext.Leads.AnyAsync(x => x.CompanyId == companyId && x.ApplicantId == null, cancellationToken))
+                return ServiceResult<LeadResponse>.Conflict("Applicant setup is pending. Ask the administrator to run the resumable applicant backfill.");
 
             string? courseName = null;
 
@@ -144,6 +147,11 @@ public sealed class LeadManager : ILeadManager
                 }
             }
 
+            var scheduleError = LeadSchedule.Validate(NewStatus, NewStatus,
+                request.NextFollowUpDate?.UtcDateTime, true, DateTime.UtcNow);
+            if (scheduleError is not null)
+                return ServiceResult<LeadResponse>.ValidationError(scheduleError);
+
             var lead = new Lead
             {
                 CompanyId = companyId,
@@ -170,10 +178,18 @@ public sealed class LeadManager : ILeadManager
                 CreatedBy = requestedByUserId
             };
 
+            await compatibility.PrepareNewAsync(lead, request, requestedByUserId, access.Role, cancellationToken);
             _dbContext.Leads.Add(lead);
             _dbContext.LeadStatusHistories.Add(initialStatusHistory);
+            _dbContext.LeadAssignmentEvents.Add(new LeadAssignmentEvent
+            {
+                CompanyId = companyId, LeadId = lead.Id, AssignedUserId = assignedToUserId,
+                CreatedBy = requestedByUserId, Description = assignedToUserId.HasValue
+                    ? $"Initial assignment to {assignedToName}" : "Created unassigned"
+            });
 
             await _dbContext.SaveChangesAsync(cancellationToken);
+            if (transaction != null) await transaction.CommitAsync(cancellationToken);
 
             _logger.LogInformation("Lead {LeadId} created in company {CompanyId} by user {UserId}", lead.Id, companyId, requestedByUserId);
 
@@ -183,6 +199,10 @@ public sealed class LeadManager : ILeadManager
         catch (OperationCanceledException)
         {
             throw;
+        }
+        catch (ApplicantRuleException exception)
+        {
+            return ServiceResult<LeadResponse>.Conflict(exception.Message);
         }
         catch(DbUpdateException exception)
         {
@@ -274,6 +294,19 @@ public sealed class LeadManager : ILeadManager
         {
             var query = _dbContext.Leads.AsNoTracking().Where(lead => !lead.IsDeleted && lead.CompanyId == companyId);
 
+            var now = DateTime.UtcNow;
+            var window = InstituteTime.Window(companyId, _configuration, now, _dbContext);
+            if (!string.IsNullOrWhiteSpace(request.Queue))
+            {
+                query = query.Where(lead => lead.Status != "Won" && lead.Status != "Lost");
+                if (request.Queue == "needs-scheduling")
+                    query = query.Where(lead => !lead.NextFollowUpDate.HasValue);
+                else if (request.Queue == "late-today")
+                    query = query.Where(lead => lead.NextFollowUpDate >= window.Start && lead.NextFollowUpDate < now);
+                else
+                    return ServiceResult<PaginationResponse<LeadResponse>>.ValidationError("Queue must be needs-scheduling or late-today");
+            }
+
             if (!canViewAllLeads)
             {
                 query = query.Where(lead => lead.AssignedToUserId == requestedByUserId);
@@ -349,6 +382,7 @@ public sealed class LeadManager : ILeadManager
 
             var response = new PaginationResponse<LeadResponse>
             {
+                TimeZone = window.Zone,
                 Rows = rows,
                 TotalCount = totalCount,
                 PageNumber = pageNumber,
@@ -421,6 +455,7 @@ public sealed class LeadManager : ILeadManager
                 return ServiceResult<LeadResponse>.NotFound("Lead was not found");
             }
 
+            lead.TimeZone = InstituteTime.Window(companyId, _configuration, DateTime.UtcNow, _dbContext).Zone;
             return ServiceResult<LeadResponse>.Ok(lead, "Lead retrieved successfully");
         }
         catch (OperationCanceledException)
@@ -472,10 +507,10 @@ public sealed class LeadManager : ILeadManager
                 "Lead name cannot exceed 150 characters");
         }
 
-        if (mobile.Length is < 10 or > 15)
+        if (request.Mobile.Length > 80)
         {
             return ServiceResult<LeadResponse>.ValidationError(
-                "Mobile number must contain between 10 and 15 digits");
+                "Phone input cannot exceed 80 characters");
         }
 
         if (email.Length > 254)
@@ -511,6 +546,9 @@ public sealed class LeadManager : ILeadManager
 
         try
         {
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+            var compatibility = new ApplicantCompatibility(_dbContext, _configuration);
+            await compatibility.LockAsync(companyId, cancellationToken);
             var lead = await _dbContext.Leads
                 .Include(item => item.AssignedToUser)
                 .FirstOrDefaultAsync(item =>
@@ -526,20 +564,8 @@ public sealed class LeadManager : ILeadManager
                 return ServiceResult<LeadResponse>.NotFound("Lead was not found");
             }
 
-            var duplicateMobileExists = await _dbContext.Leads
-                .AsNoTracking()
-                .AnyAsync(item =>
-                    !item.IsDeleted
-                    && item.CompanyId == companyId
-                    && item.Id != leadId
-                    && item.Mobile == mobile,
-                    cancellationToken);
-
-            if (duplicateMobileExists)
-            {
-                return ServiceResult<LeadResponse>.Conflict(
-                    "A lead with the same mobile number already exists in this company");
-            }
+            if (request.ExpectedUpdatedOn.HasValue && !LeadSchedule.VersionMatches(request.ExpectedUpdatedOn.Value.UtcDateTime, lead.UpdatedOn ?? lead.CreatedOn))
+                return ServiceResult<LeadResponse>.Conflict("Enquiry changed. Reload before saving.");
 
             string? courseName = null;
 
@@ -585,8 +611,11 @@ public sealed class LeadManager : ILeadManager
                 }
             }
 
+            await compatibility.PrepareUpdateAsync(lead, leadName, request.Mobile, requestedByUserId, cancellationToken);
+            if (lead.CourseId != request.CourseId && (lead.IntakeId.HasValue || await _dbContext.DemoBookings.AnyAsync(x => x.CompanyId == companyId && x.LeadId == leadId, cancellationToken)))
+                return ServiceResult<LeadResponse>.Conflict("This enquiry has intake/demo history. Create a separate enquiry for another course.");
             lead.LeadName = leadName;
-            lead.Mobile = mobile;
+            lead.Mobile = request.Mobile == lead.Mobile ? lead.Mobile : mobile;
             lead.Email = email;
             lead.CourseId = request.CourseId;
             lead.SourceId = request.SourceId;
@@ -600,6 +629,8 @@ public sealed class LeadManager : ILeadManager
                 "Lead {LeadId} updated in company {CompanyId} by user {UserId}",
                 leadId, companyId, requestedByUserId);
 
+            await transaction.CommitAsync(cancellationToken);
+
             return ServiceResult<LeadResponse>.Ok(
                 MapLead(lead, courseName, sourceName, lead.AssignedToUser?.Name),
                 "Lead updated successfully");
@@ -607,6 +638,10 @@ public sealed class LeadManager : ILeadManager
         catch (OperationCanceledException)
         {
             throw;
+        }
+        catch (ApplicantRuleException exception)
+        {
+            return ServiceResult<LeadResponse>.Conflict(exception.Message);
         }
         catch (DbUpdateException exception)
         {
@@ -657,6 +692,12 @@ public sealed class LeadManager : ILeadManager
 
         try
         {
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+            await new ApplicantCompatibility(_dbContext, _configuration).LockAsync(companyId, cancellationToken);
+            // Share the tenant lock with staff handover, then revalidate the actor and assignee.
+            access = await _companyAccessService.CheckAccessAsync(companyId, requestedByUserId, LeadAssignmentRoles, cancellationToken);
+            if (access.Status != CompanyAccessStatus.Granted)
+                return ServiceResult<LeadResponse>.Forbidden("Your institute membership or permissions changed. Refresh and try again.");
             var lead = await _dbContext.Leads
                 .Include(item => item.Course)
                 .Include(item => item.Source)
@@ -704,6 +745,12 @@ public sealed class LeadManager : ILeadManager
             }
 
             var previousAssigneeId = lead.AssignedToUserId;
+            _dbContext.LeadAssignmentEvents.Add(new LeadAssignmentEvent
+            {
+                CompanyId = companyId, LeadId = leadId, PreviousUserId = previousAssigneeId,
+                AssignedUserId = request.AssignedToUserId, CreatedBy = requestedByUserId,
+                Description = request.AssignedToUserId.HasValue ? $"Assigned to {assignedToName}" : "Enquiry unassigned"
+            });
             lead.AssignedToUserId = request.AssignedToUserId;
             lead.UpdatedOn = DateTime.UtcNow;
             lead.UpdatedBy = requestedByUserId;
@@ -714,6 +761,8 @@ public sealed class LeadManager : ILeadManager
                 "Lead {LeadId} assignment changed from {PreviousAssigneeId} to {AssigneeId} in company {CompanyId} by user {UserId}",
                 leadId, previousAssigneeId, request.AssignedToUserId,
                 companyId, requestedByUserId);
+
+            await transaction.CommitAsync(cancellationToken);
 
             return ServiceResult<LeadResponse>.Ok(
                 MapLead(lead, lead.Course?.CourseName,
@@ -805,7 +854,19 @@ public sealed class LeadManager : ILeadManager
             if (lead is null)
                 return ServiceResult<LeadResponse>.NotFound("Lead was not found");
 
-            if (lead.Status == status && lead.LostReason == lostReason)
+            if (request.ExpectedUpdatedOn.HasValue && !LeadSchedule.VersionMatches(
+                request.ExpectedUpdatedOn.Value.UtcDateTime, lead.UpdatedOn ?? lead.CreatedOn))
+                return ServiceResult<LeadResponse>.Conflict("This lead has changed. Reload its details before saving again.");
+
+            var now = DateTime.UtcNow;
+            var nextDate = LeadSchedule.Resolve(status, lead.NextFollowUpDate,
+                request.NextFollowUpDate?.UtcDateTime, request.NextFollowUpDate.HasValue);
+            var scheduleError = LeadSchedule.Validate(lead.Status, status, nextDate,
+                request.NextFollowUpDate.HasValue, now);
+            if (scheduleError is not null)
+                return ServiceResult<LeadResponse>.ValidationError(scheduleError);
+
+            if (lead.Status == status && lead.LostReason == lostReason && lead.NextFollowUpDate == nextDate)
             {
                 return ServiceResult<LeadResponse>.Ok(
                     MapLead(lead, lead.Course?.CourseName, lead.Source?.SourceName,
@@ -813,19 +874,21 @@ public sealed class LeadManager : ILeadManager
             }
 
             var oldStatus = lead.Status;
-            var now = DateTime.UtcNow;
+            var oldNextDate = lead.NextFollowUpDate;
             lead.Status = status;
             lead.LostReason = lostReason;
             lead.UpdatedOn = now;
             lead.UpdatedBy = requestedByUserId;
 
-            if (status is "Won" or "Lost")
-                lead.NextFollowUpDate = null;
+            lead.NextFollowUpDate = nextDate;
 
             // Preserve the lost reason in history even if the lead is reopened later.
             var historyRemarks = status == "Lost"
                 ? $"Lost reason: {lostReason}" + (remarks.Length > 0 ? $"\n{remarks}" : string.Empty)
                 : remarks;
+
+            if (oldNextDate != nextDate)
+                historyRemarks += $"\nNext action (UTC): {oldNextDate?.ToString("O") ?? "none"} -> {nextDate?.ToString("O") ?? "none"}";
 
             _dbContext.LeadStatusHistories.Add(new LeadStatusHistory
             {
@@ -853,7 +916,7 @@ public sealed class LeadManager : ILeadManager
         {
             throw;
         }
-        catch (Npgsql.PostgresException exception) when (exception.SqlState is "40001" or "40P01")
+        catch (Exception exception) when (DatabaseConflict.IsConcurrentWrite(exception))
         {
             _logger.LogWarning(exception, "Concurrent status change for lead {LeadId}", leadId);
             return ServiceResult<LeadResponse>.Conflict(

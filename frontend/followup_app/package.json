@@ -5,24 +5,25 @@
   "description": "Cross-platform FollowUp client built with HTML, CSS, jQuery, PWA and Capacitor.",
   "type": "module",
   "scripts": {
-    "test": "node scripts/check-frontend.mjs && node scripts/check-cache.mjs",
+    "test": "node scripts/check-frontend.mjs && node scripts/check-cache.mjs && node scripts/check-feature01.mjs && node scripts/check-feature02.mjs && node scripts/check-reminders.mjs && node scripts/check-finance.mjs && node scripts/check-institute.mjs",
     "test:api": "node scripts/api-smoke.mjs",
     "prepare:web": "node scripts/copy-vendor.mjs",
+    "build:web": "npm run prepare:web && node scripts/build-web.mjs",
     "start": "npm run prepare:web && http-server www -p 5173 -c-1",
-    "sync": "npm run prepare:web && cap sync",
+    "sync": "npm run build:web && cap sync",
     "add:android": "cap add android",
     "add:ios": "cap add ios",
     "open:android": "cap open android",
     "open:ios": "cap open ios"
   },
   "dependencies": {
-    "@capacitor/android": "^8.0.0",
-    "@capacitor/core": "^8.0.0",
-    "@capacitor/ios": "^8.0.0",
+    "@capacitor/android": "8.5.1",
+    "@capacitor/core": "8.5.1",
+    "@capacitor/ios": "8.5.1",
     "jquery": "^4.0.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.0.0",
+    "@capacitor/cli": "8.7.1",
     "http-server": "^14.1.1"
   }
 }

@@ -6,18 +6,18 @@
     return F.api.get(`/api/companies/${encodeURIComponent(companyId)}/leads/${encodeURIComponent(leadId)}/follow-ups?${query}`);
   }
   function rowsMarkup(rows) {
-    const e = F.escapeHtml;
-    return rows.map(item => `<article class="panel panel-body">
-      <h4>${e(item.follow_up_type)} · ${e(F.leadDetails.dateText(item.follow_up_date))}</h4>
-      <p class="lead-detail-value">${e(item.remark)}</p>
-      <p>Outcome: ${e(item.status_after_follow_up)}</p>
-      <p>Next appointment recorded then: ${e(item.next_follow_up_date ? F.leadDetails.dateText(item.next_follow_up_date) : "Not scheduled")}</p>
-      <p>Recorded by (user ID): ${e(item.created_by || "Not recorded")}</p>
-    </article>`).join("");
+    return rows.map(item => F.ui.timelineItem({
+      title: item.follow_up_type,
+      time: F.leadDetails.dateText(item.follow_up_date),
+      note: item.remark,
+      status: item.status_after_follow_up,
+      detail: "Next appointment recorded then: " + (item.next_follow_up_date ? F.leadDetails.dateText(item.next_follow_up_date) : "Not scheduled"),
+      actor: "Recorded by: " + (item.created_by === F.storage.getUser().user_id ? F.storage.getUser().name : "Team member (name unavailable)")
+    })).join("");
   }
   function mount(root, company, leadId) {
     root.html(`<section><h3>Follow-up history</h3>
-      <p>Newest interactions first. Dates use your device timezone. Historical next appointments may differ from the lead's current schedule.</p>
+      <p>Newest interactions first. Dates use the institute timezone. Historical next appointments may differ from the lead's current schedule.</p>
       <div class="toolbar"><label class="form-group"><span class="form-label">Per page</span><select class="field history-size"><option>10</option><option selected>20</option><option>50</option><option>100</option></select></label>
         <button class="button button-secondary history-refresh" type="button">Refresh history</button></div>
       <p class="history-state" role="status" aria-live="polite"></p><p class="history-error" role="alert" hidden></p>

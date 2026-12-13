@@ -47,14 +47,16 @@ public sealed class AuthManager : IAuthManager
             ? identification.ToLowerInvariant()
             : NormalizeMobile(identification);
 
-        var user = await _dbContext.AppUsers
-            .FirstOrDefaultAsync(
+        var matches = await _dbContext.AppUsers
+            .Where(
                 appUser =>
                     !appUser.IsDeleted
                     && (isEmail
                         ? appUser.Email.ToLower() == normalizedIdentification
-                        : appUser.Mobile == normalizedIdentification),
-                cancellationToken);
+                        : appUser.Mobile == normalizedIdentification))
+            .Take(2).ToListAsync(cancellationToken);
+        // Ambiguous legacy identities must be reviewed, never arbitrarily selected.
+        var user = matches.Count == 1 ? matches[0] : null;
 
         if (user is null
             || !string.Equals(
@@ -77,8 +79,10 @@ public sealed class AuthManager : IAuthManager
 
         if (passwordVerification == PasswordVerificationResult.SuccessRehashNeeded)
         {
-            user.PasswordHash = _passwordHasher.HashPassword(user, password);
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            var replacement = _passwordHasher.HashPassword(user, password);
+            await _dbContext.AppUsers.Where(account => account.Id == user.Id
+                && account.PasswordHash == user.PasswordHash && account.SecurityVersion == user.SecurityVersion)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.PasswordHash, replacement), cancellationToken);
         }
 
         var companies = await _dbContext.LinkCompanyUsers
@@ -101,6 +105,7 @@ public sealed class AuthManager : IAuthManager
             })
             .ToListAsync(cancellationToken);
 
+        if (companies.Count == 0) return InvalidCredentials();
         var token = _tokenService.CreateAccessToken(user);
 
         var response = new LoginResponse
@@ -234,6 +239,7 @@ public sealed class AuthManager : IAuthManager
                     && account.Status == ActiveStatus && account.PasswordHash == user.PasswordHash)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(account => account.PasswordHash, newPasswordHash)
+                    .SetProperty(account => account.SecurityVersion, account => account.SecurityVersion + 1)
                     .SetProperty(account => account.UpdatedOn, updatedOn)
                     .SetProperty(account => account.UpdatedBy, userId), cancellationToken);
 

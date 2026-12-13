@@ -17,7 +17,7 @@
 
   function markup(data, activeCompanyId) {
     const e = F.escapeHtml;
-    const fields = [["Name", data.user.name], ["Email", data.user.email], ["Mobile", data.user.mobile], ["User ID", data.user.user_id]];
+    const fields = [["Name", data.user.name], ["Email", data.user.email], ["Mobile", data.user.mobile]];
     const companies = data.companies.map(company => `<tr><td>${e(company.company_name)}${company.company_id === activeCompanyId ? " (Current workspace)" : ""}</td>
       <td>${e(company.role)}</td><td>${company.is_primary_owner ? "Yes" : "No"}</td></tr>`).join("");
     return `<section class="panel"><header class="panel-header"><h3>My profile</h3></header><div class="panel-body"><dl>
@@ -56,7 +56,7 @@
         if (!valid(data, session.user.user_id)) {
           message.text(""); error.text("Unexpected profile response. Please retry.").prop("hidden", false); retry.prop("hidden", false); return;
         }
-        content.html(markup(data, session.active_company_id) + '<div class="profile-editor-host"></div>'); message.text("Profile loaded from the API.");
+        content.html(markup(data, session.active_company_id) + '<div class="profile-editor-host"></div>'); message.text("Profile up to date.");
         editor = F.profileEditor.mount(content.find(".profile-editor-host"), data.user, () => { editor = null; load(); });
       }).fail(failure => {
         if (!current()) return;

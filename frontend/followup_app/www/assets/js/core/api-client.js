@@ -10,6 +10,9 @@
   }
 
   function request(options) {
+    if (FollowUp.config.configurationError) {
+      return $.Deferred().reject(new Error(FollowUp.config.configurationError)).promise();
+    }
     const token = FollowUp.storage.getToken();
 
     return $.ajax({
@@ -25,12 +28,16 @@
         if (!response.success) {
           return $.Deferred().reject(new Error(response.message || "Request failed")).promise();
         }
+        if (response.data?.time_zone) {
+          FollowUp.instituteTimeZone = response.data.time_zone;
+        }
         return response.data;
       }
       return response;
     }, (xhr, status) => {
       if (xhr.status === 401 && token && FollowUp.storage.getToken() === token) {
         FollowUp.storage.clearSession();
+        FollowUp.sessionNotice = "Your session expired or access was revoked. Please sign in again.";
         FollowUp.router.navigate("/login");
       }
       const message = xhr.responseJSON && xhr.responseJSON.message;
@@ -39,7 +46,11 @@
         : xhr.status === 0
           ? "Cannot reach the API. Check your connection and make sure the backend is running."
           : "Request failed. Please try again.";
-      return $.Deferred().reject(new Error(message || fallback)).promise();
+      const failure = new Error(xhr.status === 409
+        ? (message || "The record changed.") + " Close and reopen the details to reload; your changes have not been automatically retried."
+        : message || fallback);
+      failure.status = xhr.status;
+      return $.Deferred().reject(failure).promise();
     });
   }
 

@@ -4,6 +4,15 @@ namespace FollowUpApi.Features.CompanyUsers;
 
 public sealed class GetCompanyUsersRequest
 {
+    public GetCompanyUsersRequest(int PageNumber = 1, int PageSize = 20, string? Search = null, string? Role = null, string? Status = "Active")
+    {
+        this.PageNumber = PageNumber;
+        this.PageSize = PageSize;
+        this.Search = Search;
+        this.Role = Role;
+        this.Status = Status;
+    }
+
 
     [FromQuery(Name = "page")]
 

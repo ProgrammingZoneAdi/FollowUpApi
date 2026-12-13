@@ -12,4 +12,6 @@ public class AppUser : BaseEntity
 
     public string Status { get; set; } = "Active";
 
+    public long SecurityVersion { get; set; }
+
 }

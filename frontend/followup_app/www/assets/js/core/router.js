@@ -9,12 +9,12 @@
   }
 
   function currentPath() {
-    return normalize(window.location.hash);
+    return normalize(window.location.hash).split("?")[0];
   }
 
   function render() {
     const path = currentPath();
-    const route = routes[path] || routes["/not-found"];
+    const route = routes[path] || (/^\/leads\/[0-9a-f-]{36}$/i.test(path) ? routes["/leads/:id"] : null) || routes["/not-found"];
 
     if (!route) return;
 
@@ -45,7 +45,7 @@
     start() {
       $(window).on("hashchange", render);
       if (!window.location.hash) {
-        navigate(window.FollowUp.storage.getToken() ? "/dashboard" : "/login");
+        navigate(window.FollowUp.storage.getToken() ? "/today" : "/login");
       } else {
         render();
       }

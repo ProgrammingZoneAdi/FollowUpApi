@@ -4,6 +4,14 @@ namespace FollowUpApi.Features.Leads;
 
 public sealed class CreateLeadRequest
 {
+    [JsonPropertyName("applicant_id")]
+    public Guid? ApplicantId { get; set; }
+    [JsonPropertyName("applicant_version")]
+    public long? ApplicantVersion { get; set; }
+    [JsonPropertyName("applicant_decision")]
+    public string? ApplicantDecision { get; set; }
+    [JsonPropertyName("contact_relationship")]
+    public string? ContactRelationship { get; set; }
     [JsonPropertyName("lead_name")]
 
     public string LeadName { get; set; } = string.Empty;

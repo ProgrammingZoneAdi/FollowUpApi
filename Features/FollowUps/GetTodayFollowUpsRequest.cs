@@ -4,6 +4,12 @@ namespace FollowUpApi.Features.FollowUps;
 
 public sealed class GetTodayFollowUpsRequest
 {
+    public GetTodayFollowUpsRequest(int PageNumber = 1, int PageSize = 20)
+    {
+        this.PageNumber = PageNumber;
+        this.PageSize = PageSize;
+    }
+
     [FromQuery(Name = "page")]
     public int PageNumber { get; set; } = 1;
 

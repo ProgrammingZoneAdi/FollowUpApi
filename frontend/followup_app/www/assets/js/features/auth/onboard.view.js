@@ -17,7 +17,7 @@
         <section class="login-form-side">
           <div class="login-card">
             <h2>Create your company</h2>
-            <p>This registers a real company and owner account.</p>
+            <p>Set up your institute and its owner account.</p>
             <form class="login-form" id="onboard-form">
               <label class="form-group"><span class="form-label">Company name</span>
                 <input class="field" name="company_name" autocomplete="organization" maxlength="200" required /></label>
@@ -38,7 +38,6 @@
             <section id="onboard-success" role="status" hidden>
               <h3>Company created successfully</h3>
               <p>Your owner account is ready. Sign in with the email/mobile and password you just registered.</p>
-              <p>Company ID: <span id="created-company-id"></span></p>
             </section>
             <p><a href="#/login">Back to sign in</a></p>
           </div>
@@ -80,7 +79,6 @@
         .done((result) => {
           form[0].reset();
           form.prop("hidden", true);
-          $("#created-company-id").text(result.company_id);
           $("#onboard-success").prop("hidden", false);
         })
         .fail((failure) => error.text(failure.message || "Unable to create company.").prop("hidden", false))

@@ -20,8 +20,8 @@
       content: `
         <div id="team-list"></div>
         <section class="panel" ${FollowUp.team.canManage(company) ? "" : "hidden"}>
-          <div class="panel-header"><div><h3>Add company user</h3>
-            <p>This form saves real company membership.</p></div></div>
+          <div class="panel-header"><div><h3>Invite a team member</h3>
+            <p>Send a single-use invitation valid for 24 hours.</p></div></div>
           <div class="panel-body">
             <form id="add-user-form" class="login-form">
               <div class="form-grid">
@@ -33,13 +33,11 @@
                   <input class="field" name="email" type="email" maxlength="254" autocomplete="off" required /></label>
                 <label class="form-group"><span class="form-label">Role</span>
                   <select class="field" name="role"><option>Staff</option><option>Counsellor</option><option>Admin</option></select></label>
-                <label class="form-group"><span class="form-label">Password (new users only)</span>
-                  <input class="field" name="password" type="password" autocomplete="new-password" aria-describedby="user-password-help" /></label>
               </div>
-              <p id="user-password-help">New user: enter at least 8 characters with uppercase, lowercase, number and special character. Existing user: leave password blank and use their exact email and mobile. Their existing profile and password will not change.</p>
+              <p>Staff choose their own password when accepting. Existing users verify their current password. Membership starts only after acceptance.</p>
               <p id="add-user-error" role="alert" hidden></p>
               <p id="add-user-success" role="status" hidden></p>
-              <button class="button button-primary" type="submit">Add user</button>
+              <button class="button button-primary" type="submit">Send invitation</button>
             </form>
           </div>
         </section>`
@@ -73,28 +71,27 @@
         name: value("name").trim(),
         mobile: value("mobile").replace(/\D/g, ""),
         email: value("email").trim().toLowerCase(),
-        role: value("role"),
-        password: value("password") || null
+        role: value("role")
       };
       const message = FollowUp.team.validate(details);
       error.text(message).prop("hidden", !message);
       if (message) return;
 
       submitting = true;
-      button.prop("disabled", true).text("Adding user…");
+      button.prop("disabled", true).text("Sending invitation…");
       form.attr("aria-busy", "true");
-      FollowUp.team.add(company.company_id, details)
+      FollowUp.api.post(`/api/companies/${encodeURIComponent(company.company_id)}/invitations`, details)
         .done((user) => {
           form[0].reset();
           refreshList();
-          success.text(`${user.name} added as ${user.role}. ${user.is_new_user ? "New user account created." : "Existing account linked/reactivated; password unchanged."}`).prop("hidden", false);
+          success.text(`Invitation created. ${user.delivery} Membership begins after acceptance.`).prop("hidden", false);
         })
         .fail((failure) => error.text(failure.message || "Unable to add user.").prop("hidden", false))
         .always(() => {
           submitting = false;
           form.find('[name="password"]').val("");
           form.removeAttr("aria-busy");
-          button.prop("disabled", false).text("Add user");
+          button.prop("disabled", false).text("Send invitation");
         });
     });
   }

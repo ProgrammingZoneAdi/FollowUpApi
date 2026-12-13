@@ -4,6 +4,14 @@ namespace FollowUpApi.Features.Courses;
 
 public sealed class GetCoursesRequest
 {
+    public GetCoursesRequest(int PageNumber = 1, int PageSize = 20, string? Search = null, string? Status = "Active")
+    {
+        this.PageNumber = PageNumber;
+        this.PageSize = PageSize;
+        this.Search = Search;
+        this.Status = Status;
+    }
+
     [FromQuery(Name = "page")]
 
     public int PageNumber { get; set; } = 1;

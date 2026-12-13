@@ -6,10 +6,11 @@
     ["active_leads", "Active leads", "Excludes Won and Lost"],
     ["converted_leads", "Converted leads", "Won leads"],
     ["conversion_rate", "Conversion rate", "Won / total leads"],
-    ["today_follow_ups", "Due today", "Full day in IST"],
-    ["overdue_follow_ups", "Overdue", "Before today in IST"],
-    ["upcoming_follow_ups", "Upcoming", "From tomorrow in IST"],
-    ["unscheduled_leads", "Unscheduled", "Active leads without an appointment"]
+    ["today_follow_ups", "Due today", "Full institute calendar day"],
+    ["late_today_follow_ups", "Late today", "Earlier today; also counted in Due today"],
+    ["overdue_follow_ups", "Overdue", "Before today's institute midnight"],
+    ["upcoming_follow_ups", "Upcoming", "From tomorrow"],
+    ["unscheduled_leads", "Needs scheduling", "Open leads without an appointment"]
   ];
 
   function summary(companyId) {
@@ -30,18 +31,19 @@
   function markup(data) {
     const e = F.escapeHtml;
     const stats = metrics.map(([key, label, foot]) => `<article class="stat-card"><div class="stat-top"><span class="stat-label">${label}</span></div>
-      <div class="stat-value">${e(key === "conversion_rate" ? `${data[key].toFixed(2)}%` : data[key].toLocaleString("en-IN"))}</div><div class="stat-foot">${foot}</div></article>`).join("");
+      <div class="stat-value">${e(key === "conversion_rate" ? `${data[key].toFixed(2)}%` : data[key].toLocaleString("en-IN"))}</div><div class="stat-foot">${foot}</div>${key === "unscheduled_leads" ? '<a href="#/follow-ups/needs-scheduling">Open needs scheduling</a>' : key === "late_today_follow_ups" ? '<a href="#/follow-ups/late-today">Open late today</a>' : ""}</article>`).join("");
     const pipeline = data.pipeline.map(item => `<tr><th scope="row">${e(item.status)}</th><td>${e(item.count)}</td></tr>`).join("");
     const appointments = data.next_follow_ups_today.map((lead, index) => `<div class="followup-item"><div>
       <div class="followup-name">${e(lead.lead_name)}</div><div class="followup-detail">${e(F.leadDetails.dateText(lead.next_follow_up_date))}</div>
       <div class="followup-detail">${e(lead.course_name || "No course")} · ${e(lead.status)} · ${e(lead.assigned_to_name || "Unassigned")}</div></div>
       <button class="button button-secondary dashboard-lead-details" data-index="${index}" type="button">View details</button></div>`).join("");
-    return `<p>${data.scope === "Company" ? "All company leads" : "Only leads assigned to you"} · Summary date: ${e(data.summary_date)} (${e(data.time_zone)}).</p>
-      <p>Generated: ${e(F.leadDetails.dateText(data.generated_at))}. Displayed appointment times use your device timezone.</p>
+    return `<div class="summary-context"><span class="summary-scope">${data.scope === "Company" ? "Company overview" : "Assigned to you"}</span>
+      <span>${e(data.summary_date)} · ${e(data.time_zone)}</span>
+      <details><summary>Updated ${e(F.leadDetails.dateText(data.generated_at))}</summary><p>Daily totals and appointment display use ${e(data.time_zone)}. Late today is included in Due today, not Overdue.</p></details></div>
       <section class="stats-grid" aria-label="Lead summary">${stats}</section>
       <section class="dashboard-grid"><article class="panel"><header class="panel-header"><div><h3>Lead pipeline</h3><p>Current distribution across stages</p></div><a class="button button-ghost" href="#/leads">View all</a></header>
         <div class="table-wrap"><table class="data-table"><caption>Lead counts by status</caption><thead><tr><th scope="col">Status</th><th scope="col">Leads</th></tr></thead><tbody>${pipeline}</tbody></table></div></article>
-        <article class="panel"><header class="panel-header"><div><h3>Next follow-ups today</h3><p>Up to 5 appointments remaining today (IST), earliest first. Earlier appointments remain in the Today queue.</p></div></header>
+        <article class="panel"><header class="panel-header"><div><h3>Next follow-ups today</h3><p>Up to 5 appointments remaining today in the institute timezone, earliest first. Earlier appointments remain in the Today queue.</p></div></header>
           <div class="panel-body followup-list">${appointments || "<p>No more scheduled appointments today.</p>"}<a class="button button-ghost" href="#/follow-ups">View follow-up queues</a></div></article></section>`;
   }
 
@@ -90,5 +92,5 @@
     load();
   }
 
-  F.dashboardView = { render, summary, valid, markup, mount };
+  F.dashboardView = { render: () => F.outcomeReports ? F.outcomeReports.render() : render(), renderLegacy: render, summary, valid, markup, mount };
 })(window);

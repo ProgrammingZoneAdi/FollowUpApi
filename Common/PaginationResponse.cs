@@ -4,6 +4,10 @@ namespace FollowUpApi.Common;
 
 public sealed class PaginationResponse<T>
 {
+    [JsonPropertyName("time_zone")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TimeZone { get; set; }
+
     [JsonPropertyName("rows")]
     public List<T> Rows { get; set; } = new();
 

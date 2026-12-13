@@ -12,13 +12,15 @@ public class DashboardManager : IDashboardManager
     private readonly AppDbContext _dbContext;
     private readonly ICompanyAccessService _companyAccessService;
     private readonly ILogger<DashboardManager> _logger;
+    private readonly IConfiguration _configuration;
     private static readonly string[] PipelineStatuses = ["New", "Contacted", "Follow-up", "Qualified", "Won", "Lost"];
 
-    public DashboardManager(AppDbContext dbContext, ICompanyAccessService companyAccessService, ILogger<DashboardManager> logger)
+    public DashboardManager(AppDbContext dbContext, ICompanyAccessService companyAccessService, ILogger<DashboardManager> logger, IConfiguration configuration)
     {
         _dbContext = dbContext;
         _companyAccessService = companyAccessService;
         _logger = logger;
+        _configuration = configuration;
     }
 
     public async Task<ServiceResult<DashboardSummaryResponse>> GetDashboardSummaryAsync(Guid companyId, Guid requestedByUserId, CancellationToken cancellationToken = default)
@@ -38,10 +40,9 @@ public class DashboardManager : IDashboardManager
             }
 
             var now = DateTime.UtcNow;
-            var indiaOffset = TimeSpan.FromMinutes(330);
-            var todayInIndia = new DateTimeOffset(now).ToOffset(indiaOffset).Date;
-            var startUtc = new DateTimeOffset(todayInIndia, indiaOffset).UtcDateTime;
-            var endUtc = startUtc.AddDays(1);
+            var window = InstituteTime.Window(companyId, _configuration, now, _dbContext);
+            var startUtc = window.Start;
+            var endUtc = window.End;
             var canViewAll = string.Equals(access.Role, "Owner", StringComparison.OrdinalIgnoreCase) || string.Equals(access.Role, "Admin", StringComparison.OrdinalIgnoreCase);
 
             // All dashboard queries use one database snapshot so cards and pipeline agree.
@@ -64,6 +65,7 @@ public class DashboardManager : IDashboardManager
                 {
                     Today = group.Count(lead => lead.NextFollowUpDate.HasValue && lead.NextFollowUpDate.Value >= startUtc && lead.NextFollowUpDate.Value < endUtc),
                     Overdue = group.Count(lead => lead.NextFollowUpDate.HasValue && lead.NextFollowUpDate.Value < startUtc),
+                    LateToday = group.Count(lead => lead.NextFollowUpDate >= startUtc && lead.NextFollowUpDate < now),
                     Upcoming = group.Count(lead => lead.NextFollowUpDate.HasValue && lead.NextFollowUpDate.Value >= endUtc),
                     Unscheduled = group.Count(lead => !lead.NextFollowUpDate.HasValue)
                 }).FirstOrDefaultAsync(cancellationToken);
@@ -103,8 +105,8 @@ public class DashboardManager : IDashboardManager
             var response = new DashboardSummaryResponse
             {
                 CompanyId = companyId,
-                SummaryDate = DateOnly.FromDateTime(todayInIndia),
-                TimeZone = "Asia/Kolkata",
+                SummaryDate = DateOnly.FromDateTime(window.LocalDate),
+                TimeZone = window.Zone,
                 Scope = canViewAll ? "Company" : "Assigned",
                 GeneratedAt = now,
                 TotalLeads = totalLeads,
@@ -113,6 +115,7 @@ public class DashboardManager : IDashboardManager
                 ConversionRate = totalLeads == 0 ? 0m : Math.Round(convertedLeads * 100m / totalLeads, 2),
                 TodayFollowUps = appointments?.Today ?? 0,
                 OverdueFollowUps = appointments?.Overdue ?? 0,
+                LateTodayFollowUps = appointments?.LateToday ?? 0,
                 UpcomingFollowUps = appointments?.Upcoming ?? 0,
                 UnscheduledLeads = appointments?.Unscheduled ?? 0,
                 Pipeline = PipelineStatuses.Select(status => new DashboardStatusResponse

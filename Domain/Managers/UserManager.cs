@@ -635,6 +635,8 @@ public sealed class UserManager : IUserManager
             }
 
             // Active leads must not become assigned to an inactive company member.
+            if (string.Equals(membership.Status, ActiveStatus, StringComparison.OrdinalIgnoreCase))
+                return ServiceResult<CompanyUserListItemResponse>.Conflict("Use the staff handover preview in Team before deactivation. It transfers enquiries, demos, reminders and inbox ownership atomically.");
 
             var assignedActiveLeadCount = await _dbContext.Leads.AsNoTracking().CountAsync(lead => !lead.IsDeleted && lead.CompanyId == companyId && lead.AssignedToUserId == targetUserId && lead.Status != "Won" && lead.Status != "Lost", cancellationToken);
 

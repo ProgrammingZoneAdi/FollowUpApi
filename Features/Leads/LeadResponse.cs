@@ -4,6 +4,9 @@ namespace FollowUpApi.Features.Leads;
 
 public sealed class LeadResponse
 {
+    [JsonPropertyName("time_zone")]
+    public string? TimeZone { get; set; }
+
     [JsonPropertyName("lead_id")]
 
     public Guid LeadId { get; set; }

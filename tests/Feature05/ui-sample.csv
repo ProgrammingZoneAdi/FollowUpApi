@@ -1,0 +1,3 @@
+name,phone,email,course
+QA Long student name for readable mobile wrapping and keyboard review,9876543210,,Maths
+QA Invalid phone,123,,Maths

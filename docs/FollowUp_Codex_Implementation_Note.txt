@@ -1,0 +1,593 @@
+FollowUp implementation plan
+Feature descriptions and Codex prompts for an admissions CRM
+Prepared for Aaditya Vishwakarma  |  1 December 2026
+Is note ka goal existing FollowUp project ko coaching aur training institutes ke liye enquiry se admission aur payment tak usable banana hai. Har numbered feature mein exact scope, UI requirements, acceptance checks aur copy-paste Codex prompt diya hai. Features ko listed order mein implement karo; ek feature verify hone ke baad next par jao. Descriptions Hinglish mein hain aur implementation prompts English mein hain.
+
+How to use this note
+
+Codex mein actual latest repository open karo aur is complete note ka TXT version attach karo.
+New Codex conversation ki beginning mein Master implementation prompt paste karo. Same conversation mein rules dobara paste karna zaroori nahi.
+Feature 01 ka complete section aur uska Codex prompt do. Sirf feature title dene se requirements miss ho sakti hain.
+Feature ke acceptance checks, screenshots where relevant, migrations aur configuration notes review karo; phir next feature do.
+Bade features ke andar A, B, C checkpoints diye hain. Ek checkpoint ke liye prompt se pehle likho: Selected scope: Feature XX, checkpoint A only. Use the full section as context, but implement and verify only A; record later dependencies. XX aur A ko required number/checkpoint se replace karo.
+API credentials ya provider approval pending ho toh configuration-required state accept karo; live sending/payment verification ko complete tabhi mark karo jab actual verification ho.
+
+Existing project foundation
+
+Area | Use this foundation
+Backend | .NET 10, ASP.NET Core, EF Core, Npgsql and PostgreSQL
+Frontend | HTML, CSS, jQuery, existing feature modules and hash router
+Mobile | PWA plus Capacitor Android and iOS projects
+Existing capability | Company/team roles, lead CRUD, courses, sources, follow-ups and dashboard
+Compatibility | Preserve Lead GUIDs, existing routes and response contracts during migration
+
+Repository paths in this note are relative to FollowUpApi. Codex should recheck the latest checkout before editing because the implementation may have moved since the source review.
+
+
+
+Implementation order
+
+Follow this order for the integrated release. Dependencies identify the parts that must exist before the selected feature can be completed.
+ID | Implementation unit | Depends on
+01 | Existing flow reliability and runtime setup | None
+02 | Premium UI design system and application shell | 01
+03 | Account recovery sessions and role permissions | 01 and 02
+04 | Applicants contacts and multiple enquiries | 01 and 03
+05 | Excel import and safe data export | 02 to 04
+06 | Counsellor daily workspace and enquiry timeline | 02 to 05
+07 | Course intakes demo bookings and admission stages | 04 and 06
+08 | Durable reminders notifications and escalations | 03 06 and 07
+09 | Enquiry capture and automatic assignment | 04 07 and 08
+10 | Admission fees payment ledger and payment links | 03 07 and 08
+11 | Official WhatsApp connection consent and shared inbox | 03 04 06 and 08
+12 | Four practical follow up automations | 07 to 11
+13 | Owner dashboard and outcome reporting | 06 07 and 10A; integration metrics after activation
+14 | Institute onboarding and staff handover | 03 to 10A; selected integrations
+15 | Production readiness and mobile release | All selected release features
+
+
+Completion status
+
+Maintain three separate fields per feature: Implemented, Tested and Live verified. A local mock, missing credential or untested mobile bundle must not be recorded as a verified production capability.
+
+
+
+Master implementation prompt
+
+Paste this at the start of a new Codex conversation after attaching this note. Then select one feature.
+You are extending my existing FollowUp application into an admissions and follow-up CRM for small coaching and training institutes. Read this full implementation note and the actual latest checkout, including applicable AGENTS.md instructions. Work on only the feature or checkpoint I select. Inspect the relevant source first and implement the feature end to end; do not stop at a plan.
+Keep the existing .NET 10, ASP.NET Core, EF Core, PostgreSQL, HTML/CSS/jQuery, hash-router, PWA and Capacitor architecture. Reuse working services, routes, validation, tenant access and UI modules. Introduce a new library only for a concrete need and check its current primary documentation. A React rewrite, framework migration, unrelated refactor or major dependency upgrade is outside this plan.
+Follow the shared UI design brief in this note. Preserve working flows, existing lead IDs, follow-up history and current API contracts through compatible, additive migrations. Every query and mutation must enforce tenant and role permissions on the server. The UI must show real data and honest loading, empty, error and integration-setup states.
+Resolve routine implementation choices using the repository and this note. For missing provider credentials, build the complete adapter/configuration flow and tests with an explicitly labelled test implementation, then identify the exact remaining setup. Keep credentials server-side. Use isolated test data; respect the current session authorization for deployment and production changes. Prepare destructive changes and their recovery plan for review before execution.
+Add meaningful tests for business rules, permissions, money, migrations and retry/concurrency risks. Run existing relevant checks. For UI changes, inspect representative desktop/mobile screenshots and verify keyboard, validation and empty/error states. Do not claim a build, provider call, device test or migration succeeded unless you actually verified it.
+Finish with the implemented scope, changed files, database changes, tests actually run, screenshots where relevant, required configuration and remaining blockers. Update a feature checklist inside the repository with separate Implemented, Tested and Live verified states. Do not commit or push unless the current task authorizes it.
+
+Common contracts
+
+Identity and tenancy. Applicant is a student; Enquiry is one course/intake opportunity. A shared phone does not prove two records are the same person. Reuse CompanyId as the tenant boundary.
+Legacy compatibility. Keep Lead.Id and existing lead routes as the initial enquiry compatibility layer. Centralize writes so legacy and new fields cannot disagree.
+Time. Store instants in UTC and show the institute timezone, default Asia/Kolkata. Keep calendar-day overdue distinct from a separate Late today / Due now view.
+Money. Use fixed precision or INR minor units. Manual Won, confirmed admission, deposit received and full fee collected are separate facts.
+External work. Persist work before sending; use tenant/account-scoped idempotency, verified callbacks and reconciliation. Never call providers inside a business database transaction.
+Activity history. Record actor, event time, source and relevant before/after values. Manual notes and verified provider events must remain distinguishable.
+
+
+
+Shared UI design brief
+
+Apply this brief to every feature. Attractive UI should make daily work clearer and faster; all screens must retain working APIs and permission rules.
+Token | Value | Usage
+Primary action | #3157D5 | Main buttons, selected state, focus accent
+Sidebar | #17275D | Compact dark navigation
+Canvas | #F4F6FB | Soft background behind white panels
+Surface | #FFFFFF | Forms, cards, tables and drawers
+Primary text | #172033 | Readable body and heading text
+Secondary text | #3F4B61 | Descriptions and supporting labels
+Borders | #E4E8F0 | Subtle separators and field boundaries
+Success attention error | Semantic colours | Use existing green, amber and red with text labels
+
+
+Visual direction
+
+- Premium, calm business workspace: clean white panels, dark navy sidebar, restrained indigo actions and generous spacing. Preserve the existing brand direction; consolidate tokens.css, app.css and polish.css instead of stacking conflicting overrides.
+- Use the existing Inter/system font stack. Body 14 to 16 px, section headings 18 to 20 px, page titles 24 to 28 px; mobile form inputs at least 16 px. Use 4, 8, 12, 16, 24 and 32 px spacing; 10 to 16 px component radii and subtle shadows.
+- Use one bundled SVG icon style. Status badges need text as well as colour. Small 120 to 180 ms transitions may support navigation; respect reduced motion. Avoid decorative charts, oversized gradients and animated backgrounds in work screens.
+
+Navigation and page layout
+
+- Desktop: approximately 252 px sidebar, compact top bar, current institute, page title and one primary action. Main destinations: Today, Enquiries, Demos, WhatsApp, Payments and Dashboard. Keep Courses, Sources, Team and Settings under administration.
+- Mobile: four bottom destinations, Today, Enquiries, Inbox and More. Put other screens in More, respect safe areas and keep primary actions above the keyboard/navigation. Show new destinations only when their feature is usable; disconnected WhatsApp gets an honest setup screen.
+- Maintain route aliases for existing screens. Enquiry detail gets a stable route; Back and refresh must work. Returning to lists preserves filters, sort, pagination and scroll context where practical.
+
+
+
+UI screens and verification
+
+
+Key screens
+
+- Today: compact due counters and actionable enquiry cards showing course, last conversation, next time, owner and Call / WhatsApp / Outcome / Reschedule actions.
+- Enquiries: searchable desktop table and readable mobile cards. Detail page uses Overview, Activity, Demos and Payments sections; keep the entire lifecycle out of one long modal.
+- Demos: week/list view on desktop and agenda on mobile, with booking, attended, no-show, cancellation and reschedule actions.
+- WhatsApp: conversation list plus thread on desktop; separate list/thread views on mobile. Show consent, owner, linked enquiry and genuine delivery states.
+- Payments: agreed fee, deposit, confirmed collections and balance as separate values. Payment verification pending and manually recorded must be visible.
+- Owner dashboard: operational counters first, then compact funnel/source/counsellor comparisons. Every actionable counter opens its filtered record list; keep definitions visible.
+
+States accessibility and quality
+
+- Reuse shared buttons, labelled inputs, cards, badges, filter bars, pagination, timelines, dialogs, toasts and skeletons. Every data screen needs loading, no-data, validation-error, server-error, offline and permission-denied states. Preserve entered values after recoverable errors.
+- Use visible keyboard focus, semantic labels and keyboard-operable dialogs with focus return. Principal touch targets should be at least 44 by 44 px. Target 4.5 to 1 contrast for ordinary text and 3 to 1 for large text, and verify the actual colour pairs [R4].
+- Check 360, 390, 768, 1024 and 1440 px widths plus 200 percent zoom. Core mobile workflows must not require page-level horizontal scrolling. Test long names/notes, slow requests, empty results and keyboard-open forms.
+- Use INR formatting and clear dates/times. Ordinary users should see business language, not internal IDs, JWTs or webhook jargon. Disable duplicate submission and handle unknown timeout outcomes before retrying payments or messages.
+- Save representative populated and empty desktop/mobile screenshots for changed screens. A styled mock or sample dashboard does not satisfy a functional feature.
+
+
+
+Feature 01 Existing flow reliability and runtime setup
+
+Foundation  |  Depends on None
+Pehle existing working CRM ko stable banao. Follow-up reopen, schedule aur production configuration ke gaps close hon, taaki naye modules inconsistent data par build na hon.
+
+Implementation scope
+
+- Inspect current code and relevant checks. Reverify existing login/service-worker fixes; preserve working API routes and DTOs. Make pagination defaults predictable and document validation errors.
+- Centralize status transitions. Entering/reopening Follow-up or selecting a new schedule requires a future next action at write time. Existing actions may become overdue and remain editable. Won/Lost clears sales tasks; open unscheduled records appear in Needs scheduling.
+- Keep Today/Overdue calendar-day semantics; add a clearly named Late today condition. Store UTC and use explicit institute timezone. Serialize or version conflicting updates.
+- Use environment-specific API/CORS/secret configuration. Production must not silently use localhost, demo sessions or fallback mock data. Document build/restore and configuration requirements.
+UI behaviour. Preserve current working screens. Show actionable validation, retry and stale-record conflict states. Needs scheduling must link to the actual records.
+
+Done when
+
+- Reopen into Follow-up without a future date: rejected; with a date: queued. An existing overdue enquiry remains readable/editable and can be completed or rescheduled.
+- Two simultaneous status/schedule changes cannot silently overwrite history or create contradictory next actions.
+- Dashboard and agenda agree across IST midnight; production misconfiguration fails clearly rather than loading fake results.
+Code entry points. Domain/Managers/LeadManager.cs; FollowUpManager.cs; DashboardManager.cs; Program.cs; Common/PaginationRequest.cs; frontend config and service-worker.js.
+Suggested checkpoints. A Domain invariants and compatibility. B Runtime configuration and regression verification.
+
+Codex prompt
+
+Implement Feature 01 using the master rules and shared UI brief. Inspect the latest FollowUp source before editing. Preserve existing APIs, IDs and working flows. Require a future next action at write time when entering/reopening Follow-up or selecting a new schedule; existing overdue actions remain valid and editable. Closing clears sales scheduling; unscheduled open enquiries remain actionable. Preserve day-based Today/Overdue definitions and add Late today separately. Handle conflicting updates and consistent history. Make pagination and environment-based frontend/API configuration predictable; production must not use localhost or demo fallbacks. Reverify existing login/service-worker fixes. Test IST boundaries, overdue editing and conflicting updates. Report files, migration/configuration, checks run and unresolved blockers.
+
+
+
+Feature 02 Premium UI design system and application shell
+
+Foundation  |  Depends on 01
+Poore app ka ek attractive aur consistent visual system banao. Existing indigo identity retain karke screens ko readable, modern aur phone par fast-to-use banana hai.
+
+Implementation scope
+
+- Implement the shared UI brief and consolidate existing CSS tokens. Create reusable buttons, fields, badges, cards, dialogs, toasts, filters, pagination, skeletons and empty states.
+- Upgrade desktop sidebar/topbar and responsive mobile navigation. Keep existing routes compatible; introduce navigation only for working features or truthful setup pages.
+- Preserve session/role behaviour and list context. Replace inconsistent Unicode navigation symbols with one bundled SVG icon style; do not add an application framework.
+- Use accessible focus, labelled controls, sensible density and reduced-motion support. Remove development/demo copy from customer-facing screens without deleting active behaviour.
+UI behaviour. Apply the design to login/onboarding, existing enquiry list and app shell first. Desktop can use a compact table; mobile gets cards. Show consistent loading, error, empty and permission states.
+
+Done when
+
+- Existing login, leads, follow-ups, courses, sources, team and settings still function.
+- 360/390 px mobile and 1440 px desktop screenshots show no clipped controls or page-level horizontal scroll in core flows.
+- Keyboard navigation, focus-return dialogs, 200 percent zoom and text contrast checks pass; layouts use actual API data.
+Code entry points. frontend/followup_app/www/assets/css; components/app-shell.js; core/router.js; features; www/index.html.
+Suggested checkpoints. A Tokens and reusable components. B Shell and representative screen migration. C Responsive and accessibility review.
+
+Codex prompt
+
+Implement Feature 02 in the existing HTML/CSS/jQuery frontend. Follow the full shared UI design brief: navy sidebar, indigo primary actions, soft canvas, white panels, readable typography, consistent spacing and restrained SVG icons. Consolidate tokens.css/app.css/polish.css rather than adding conflicting overrides. Build shared components and improve the shell, login and enquiry list while preserving real APIs, role rules and route compatibility. Provide usable mobile cards/navigation, persistent list context and honest loading/empty/error states. Do not introduce React or replace the architecture. Inspect desktop and mobile screenshots at the specified widths, keyboard behaviour, focus, long content and 200 percent zoom. Deliver screenshots and the actual verification results.
+
+
+
+Feature 03 Account recovery sessions and role permissions
+
+Foundation  |  Depends on 01 and 02
+Institute owner aur staff ko secure login, recovery aur controlled access do. Existing roles ko strengthen karo; har naya feature inhi server-side permissions par depend karega.
+
+Implementation scope
+
+- Add forgot/reset password with short-lived single-use tokens, generic responses and login/recovery rate limits. A configured recovery channel must work; local test delivery must be explicitly labelled.
+- Invalidate the intended existing sessions after password change/reset using server-validated session/security version. Recheck active user and membership; handle expiry cleanly in the frontend.
+- Preserve assigned-enquiry restrictions. Define explicit capabilities for export, merge/shared-contact edit, manual collections/adjustments, integration credentials and team changes.
+- Audit account identity/membership collisions before unique constraints. Do not auto-merge user accounts. Add staff invitation/acceptance with temporary tokens rather than exposing permanent passwords.
+UI behaviour. Add Forgot password, Reset password and invitation acceptance screens using shared form components. Hide unauthorized controls while enforcing the same rule server-side.
+
+Done when
+
+- Password reset token expires, cannot be reused and does not reveal whether an account exists.
+- An old session fails after the configured revocation event; removed/inactive staff cannot keep using protected APIs.
+- Tenant A cannot access tenant B; a counsellor cannot open another restricted enquiry by changing a URL or object ID.
+Code entry points. Domain/Managers/AuthManager.cs; JwtTokenService.cs; CompanyAccessService.cs; UserManager.cs; Features/Authentication; frontend auth/storage.
+Suggested checkpoints. A Permission/session contract. B Recovery and invitations. C Negative access and token tests.
+
+Codex prompt
+
+Implement Feature 03 while retaining existing Owner/Admin/Counsellor/Staff behaviour. Add safe account recovery, short-lived one-time reset/invitation tokens, generic responses and rate controls. Implement a server-validated revocation strategy so password change/reset invalidates the intended prior sessions. Verify active account/membership on protected access. Define and enforce permissions for exports, shared-contact changes, integrations, finance adjustments and staff administration. Review existing identity collisions before adding database constraints and never merge accounts automatically. Build matching accessible recovery/invitation/session-expired UI. Test two tenants, assigned-only counsellor access, removed staff, expired/reused tokens and old sessions. Report any recovery-delivery credentials still required without claiming live delivery.
+
+
+
+Feature 04 Applicants contacts and multiple enquiries
+
+Core data  |  Depends on 01 and 03
+Ek student ke multiple courses/intakes aur shared parent number ko correctly support karo. Existing Lead ko enquiry compatibility layer rakho, taaki old history aur screens break na hon.
+
+Implementation scope
+
+- Add tenant-scoped Applicant, ContactPoint and applicant/contact relationship. One applicant can have multiple enquiries; multiple applicants can share a guardian number.
+- Preserve Lead GUIDs, routes, follow-ups and assignments. Backfill one applicant per legacy lead using a unique tenant/LegacyLeadId mapping. Route new writes through the same compatibility service. Intake linkage becomes available in Feature 07.
+- Store raw/canonical phone with explicit default region. Valid equivalent formats share a tenant contact point; unresolved values keep a null canonical field and enter review. Only valid canonical values are unique. Phone alone never auto-merges people.
+- Offer explicit same-applicant new-enquiry, different-applicant shared-number and duplicate-review actions. Add tenant-safe relationships, version conflicts and audited merge mapping; preserve all history.
+UI behaviour. Enquiry creation shows possible matches with enough permitted context. Detail displays the applicant and current enquiry separately. Shared-contact edits explain their scope; related enquiries obey permissions.
+
+Done when
+
+- One student can enquire about two courses; two siblings can intentionally share a parent number. Later-intake tests complete in Feature 07.
+- Phone format variants match one contact point without merging applicants; cross-tenant/cross-counsellor data stays private.
+- Backfill is resumable and old lead/history counts reconcile. Existing lead URLs and APIs remain usable.
+Code entry points. DataContext/Entities/Lead.cs; AppDbContext.cs; Domain/Managers/LeadManager.cs; Features/Leads; Migrations; frontend lead forms.
+Suggested checkpoints. A Schema and migration/backfill report. B Compatible APIs and domain rules. C Match/re-enquiry UI and migration tests.
+
+Codex prompt
+
+Implement Feature 04 additively, preserving Lead.Id and existing lead APIs. Add tenant-scoped applicants, shared contact points and explicit self/parent/guardian links. Support multiple course enquiries and shared parent phones; add intake links when Feature 07 exists. Canonicalize with an explicit region, preserve raw input and allow unresolved legacy canonical values to remain null. Never auto-merge people/accounts by phone/name. Backfill one applicant per legacy lead with unique tenant/LegacyLeadId mapping and count reconciliation. Route new writes through the same compatibility service. Keep history, audited merge decisions, tenant relationships and related-enquiry permissions intact. Build matching/shared-contact UI. Test siblings, return enquiries, phone variants, simultaneous writes and resumable migration; document recovery boundaries.
+
+
+
+Feature 05 Excel import and safe data export
+
+Core data  |  Depends on 02 to 04
+Existing Excel records ko manual re-entry ke bina onboard karo. User ko import se pehle matches/errors dikhein aur baad mein complete, reconcilable result mile.
+
+Implementation scope
+
+- Support CSV and XLSX with template download, size/row limits, column mapping, preview and validation. Preserve course, source and assignee when valid; identify missing mappings.
+- Reuse Feature 04 phone/person rules. Review ambiguous shared-number records; choose create/new enquiry/link/skip intentionally. Empty spreadsheet cells must not silently erase existing values.
+- Persist import job and row results with idempotency/resume support. Report imported, linked, skipped and failed counts with downloadable errors and safe retry.
+- Provide authorized, filtered CSV export of enquiries and activity references. Respect permissions, log export activity and protect exported cells against spreadsheet formula execution.
+UI behaviour. Use a clear Upload, Map, Review, Import, Results wizard. Show sample rows and explicit duplicate decisions. Keep a readable mobile progress/result view.
+
+Done when
+
+- A mixed file of valid, invalid, repeated and shared-parent rows produces exact reconcilable counts.
+- Retrying/resuming the same import does not duplicate accepted records; interruptions preserve progress.
+- An unauthorized user cannot import/export outside scope; leading formula characters cannot execute as exported formulas.
+Code entry points. New import/export feature modules using existing LeadManager, course/source/user services and the Feature 04 model.
+Suggested checkpoints. A Parsing/mapping and preview. B Durable execution/idempotency. C Export and onboarding wizard.
+
+Codex prompt
+
+Implement Feature 05 with CSV/XLSX import and authorized export. Build an upload/map/preview/review/execute/results workflow using the shared UI system. Reuse canonical contacts and separate-enquiry rules from Feature 04; do not infer applicant identity from phone alone. Validate course/source/assignee mapping, preserve existing values unless an update is explicit, and expose row-level errors. Persist jobs/results so retries and interrupted imports resume safely without duplicate enquiries. Add a downloadable sample template and error report. Export permitted records with tenant/role checks, an activity entry and spreadsheet-formula protection. Test a mixed dataset, ambiguous guardian matches, duplicate retries, interruption and unauthorized export. Report limits and any required migration.
+
+
+
+Feature 06 Counsellor daily workspace and enquiry timeline
+
+Daily workflow  |  Depends on 02 to 05
+Counsellor ko ek hi screen se contact, outcome aur next action record karne do. Daily work queue aur full enquiry page current long-dialog flow ko simplify karein.
+
+Implementation scope
+
+- Build Today queues for new/uncontacted, due now, late today, older overdue and needs scheduling. Show unassigned enquiries to permitted managers; counts and list filters share definitions.
+- Add Call and prefilled WhatsApp shortcuts, quick outcomes and atomic save-outcome-plus-next-action. No answer must not silently become a successful connection.
+- Create a stable enquiry detail route with Overview, Activity, Demos and Payments sections as modules arrive. Combine follow-ups, status history and assignments into a paginated timeline.
+- Keep actor, timestamp and event origin visible. Prevent duplicate writes, preserve form/filter context on errors, and handle stale edits. A dialler/deep-link launch is not verified communication.
+UI behaviour. Use action cards on mobile and a focused queue on desktop. Each card shows student, course, latest note, next time and primary actions. Use a short outcome drawer instead of a long modal.
+
+Done when
+
+- A counsellor can open an enquiry, launch contact, record an outcome and schedule next action without unrelated navigation.
+- Repeated clicks/retries produce one recorded interaction; successful server responses update the right queue counts.
+- Back restores filters; unauthorized related records stay hidden; manual and provider-confirmed events are labelled separately.
+Code entry points. frontend lead-list/details/followup/agenda modules; FollowUpManager.cs; LeadManager.cs; LeadStatusHistory and assignment audit.
+Suggested checkpoints. A Queue/detail API and timeline contract. B Action UI. C Role, retry and mobile verification.
+
+Codex prompt
+
+Implement Feature 06 as the counsellor landing workspace. Use real API-backed queues for new/uncontacted, due now, late today, overdue and needs scheduling, plus manager-only unassigned work. Add one-tap call/WhatsApp launch, structured outcomes and a short save-outcome-plus-next-action flow. Do not treat a link click as a connected call or delivered message. Build a stable enquiry detail route and unified paginated activity timeline, preserving legacy history and clear event origins. Enforce assigned-only visibility, idempotent writes and stale-edit handling. Keep filters/navigation context and attractive mobile action cards. Verify queue/count agreement, duplicate-click protection, Back/refresh, permissions and mobile screenshots.
+
+
+
+Feature 07 Course intakes demo bookings and admission stages
+
+Daily workflow  |  Depends on 04 and 06
+Enquiry ko institute ke actual counselling aur demo process se connect karo. Booking, attendance aur admission ko separate outcomes rakho.
+
+Implementation scope
+
+- Extend courses with intakes/batches containing name, relevant dates and active/closed state. Closed intakes remain available for historical enquiries; avoid full timetable/LMS scope.
+- Add demo booking with enquiry, course/intake, counsellor, time and location/link. Support reschedule, attended, no-show and cancellation with history and conflict/capacity checks where applicable.
+- Keep education stage, demo outcome and follow-up scheduling separate. Preserve the six-value Lead.Status API contract; use one transition service for its documented compatibility projection. Add education stages without silently replacing old status strings.
+- Allow a pending admission/fee commitment before payment. An authorized user confirms applicant, course/intake and admission date with history. Payment is independent. Historical Won stays Legacy won/unverified until reviewed.
+UI behaviour. Desktop week/list view and mobile agenda; quick attended/no-show actions. Show course/intake, next action and admission stage distinctly. No-show records enter a recovery queue.
+
+Done when
+
+- Rescheduling preserves history and changes booking version/events. Actual old-reminder cancellation/delivery suppression is verified after Feature 08; cancellation never counts as attendance.
+- Concurrent capacity-limited bookings cannot exceed capacity; overlapping counsellor appointments get a defined warning/block.
+- Legacy status mapping preserves counts/history; Won alone never becomes verified paid admission.
+Code entry points. Course and Lead entities/managers; new intake/demo/admission modules; status history; frontend courses/enquiry detail.
+Suggested checkpoints. A Intake/demo entities and APIs. B Stage/admission compatibility. C Agenda, outcomes and reminder hooks.
+
+Codex prompt
+
+Implement Feature 07 with intakes and auditable demo bookings, attendance, no-show, cancellation and rescheduling. Keep education stage, demo outcome and scheduling separate; preserve the existing six-value Lead.Status contract through one documented compatibility transition service. Add pending admission/fee commitments; authorized confirmation records applicant, course/intake, admission date and actor, independently of payment. Do not turn legacy Won into verified admission or invent history. Build desktop list/week and mobile agenda views plus no-show recovery. Handle booking conflicts/capacity and preserve closed-intake history. Emit versioned booking events now; actual reminder suppression is verified in Feature 08. Test concurrent bookings, returning intakes, legacy mapping and separate attendance/admission/payment states.
+
+
+
+Feature 08 Durable reminders notifications and escalations
+
+Daily workflow  |  Depends on 03 06 and 07
+Date list ko actual reminder system mein convert karo. App/server restart ya network issue ke baad pending work lost nahi hona chahiye.
+
+Implementation scope
+
+- Persist scheduled jobs/outbox events with tenant, recipient, purpose, schedule version, attempts, lease and result. Commit business change and outbox atomically; workers send outside the transaction.
+- Support due reminders, snooze, overdue escalation, working hours and timezone. Recheck current assignment/state/schedule before execution and cancel obsolete jobs.
+- Provide in-app notification history plus a real web-push path on supported clients, with permission/setup guidance and failure visibility. Denied/unavailable push must leave tasks visible.
+- Use bounded retries and reconciliation. If a provider accepts a send before a worker crash, recover without blind resend. Payment tasks become active after Feature 10; sales closure must not cancel legitimate payment reminders.
+UI behaviour. Notification centre, due badges, snooze and reminder preferences. Show queued/failed status where useful; ask push permission in context after explaining its purpose.
+
+Done when
+
+- Restart loses no committed work; leases prevent concurrent claims. A crash after provider acceptance reconciles safely before any resend.
+- Rescheduled/cancelled demos and revoked recipients do not receive obsolete notifications.
+- Denied push shows a fallback state; actual supported-client delivery is tested separately from local job execution.
+Code entry points. New durable job/outbox and notification modules; FollowUpManager; demo events; service-worker.js and notification UI.
+Suggested checkpoints. A Durable job engine. B In-app/push delivery. C Escalations, cancellation and recovery tests.
+
+Codex prompt
+
+Implement Feature 08 with a persistent outbox/job scheduler and notification centre. Persist event/job state with the business write, claim work safely, and send externally outside database transactions. Add due reminders, snooze, working hours and owner escalation using explicit timezone rules. Recheck schedule version, current state, tenant and assignee before delivery; cancel obsolete sales/demo reminders while preserving legitimate payment tasks. Build honest in-app and supported web-push flows, including permission denied and failed delivery states. Use bounded retry and reconciliation for unknown outcomes instead of claiming exactly-once external sending. Test restarts, simultaneous workers, rescheduling, opt-outs where applicable and real push delivery when configured. Report local versus live verification separately.
+
+
+
+Feature 09 Enquiry capture and automatic assignment
+
+Integrations  |  Depends on 04 07 and 08
+Website, QR form ya chosen ad source se enquiry directly correct institute aur counsellor ke paas aaye. Source dropdown ko actual capture workflow se connect karo.
+
+Implementation scope
+
+- Add tenant-owned public enquiry form/shareable link and QR route. Fields include name, phone, course/intake and suitable contact permission; owner configures branding and allowed fields.
+- Resolve tenant from a server-owned form/connector identity, not a trusted client CompanyId. Add validation, rate/spam controls, event identity and a rejected-event review log.
+- Use one capture contract for contact review, enquiry creation, original source/campaign and received time. Replayed source events are deduplicated without blocking legitimate repeat enquiries.
+- Assign by configured course/team rules with a safe unassigned fallback. Implement Meta Lead Ads as a separate checkpoint only when selected for the pilot; verify the chosen API and permissions.
+UI behaviour. Branded fast form, useful success/error state, source connection health and assignment-rule settings. Owners see unassigned/failed capture items; counsellors get actionable arrivals.
+
+Done when
+
+- A real form submission enters the correct tenant/course queue with correct source and assignee.
+- Tampered tenant/course identifiers and replayed external events cannot leak data or duplicate the intended enquiry.
+- No eligible assignee produces visible unassigned work; unavailable ad credentials do not create a fake connected state.
+Code entry points. New public forms/source connector endpoints; existing LeadSource services; enquiry matching; assignment and notification modules.
+Suggested checkpoints. A Website/QR capture. B Assignment and event recovery. C One selected ad connector and live verification.
+
+Codex prompt
+
+Implement Feature 09 starting with a tenant-owned public enquiry form and QR/shareable link. Build one validated ingestion contract that preserves original source/campaign, capture time and external event identity. Resolve tenant server-side from the form/connector, enforce related-object tenancy and add spam/rate controls. Reuse safe applicant matching and idempotency; a repeat source event must not duplicate an enquiry, but a legitimate new course/intake enquiry must remain possible. Add course/team-based assignment with visible unassigned fallback and actionable notifications. Provide branded mobile form, owner connection health and rejected-event recovery. If this task selects Meta Lead Ads, implement one real connector using current official docs; otherwise leave it explicitly deferred. Test actual submission, tampering, replay and unavailable assignees.
+
+
+
+Feature 10 Admission fees payment ledger and payment links
+
+Integrations  |  Depends on 03 07 and 08
+Admission fee commitment aur actual received money ko separately track karo. Token payment, part payment aur pending balance owner ko clearly dikhna chahiye.
+
+Implementation scope
+
+- Add a pending-admission fee commitment, deposit, charges/dues, receipts, allocations and refunds. Permit token payment before admission confirmation. Catalogue changes never rewrite old commitments; money uses fixed precision.
+- Integrate Razorpay Payment Links through a server-side tenant merchant adapter. Use test mode first; bind amount/currency/account/order to the correct admission. Store provider IDs and internal idempotency.
+- Verify raw-body signatures and reconcile order/account/currency and each partial payment. Deduplicate event IDs separately from unique account/payment IDs and refund IDs. A redirect/screenshot cannot mark collected money [R2, R3].
+- Allow permission-controlled cash/bank records with method, actor, date and reference. Label manual evidence; corrections preserve history. Keep SaaS subscription billing separate.
+UI behaviour. Payment panel shows agreed fee, deposit received, net collections, outstanding and due dates. Create link, record manual collection and send reminder are separate actions. Provide a receipt view.
+
+Done when
+
+- Two partial payments on a pending admission reconcile once each. Different events for the same payment create one receipt; INR 1,000 on INR 20,000 counts as INR 1,000 collected.
+- Bad signature, wrong merchant/account/currency/amount binding and cross-tenant access are rejected.
+- A refund arriving before payment reconciliation is resolved once without negative duplicate receipts; pending/authorized payments never appear as captured collections.
+Code entry points. New admission finance/payment adapter/webhook modules; audit timeline; enquiry Payments section; provider configuration.
+Suggested checkpoints. A Fee/receipt ledger and manual collection. B Provider adapter, webhook and reconciliation. C Link/receipt UI and sandbox/live gates.
+
+Codex prompt
+
+Implement Feature 10 with pending-admission fee commitments, deposits, partial payments, allocations and reversals/refunds. Token payment can precede admission confirmation; keep both separate from legacy Won. Integrate Razorpay Payment Links with tenant merchant credentials, fixed-precision money and idempotent requests. Verify signed raw-body callbacks and account/order/currency/partial-payment bindings. Deduplicate webhook event IDs separately from unique account/payment receipts and refund IDs. Reconcile repeated/out-of-order events and unknown outcomes; browser redirects remain verification pending. Add restricted auditable manual collections and clear fee/collected/balance/receipt UI. Test two partial payments, different callbacks for one payment, refund-before-reconciliation, bad signatures and tenant access. Use test mode first and report live setup separately.
+
+
+
+Feature 11 Official WhatsApp connection consent and shared inbox
+
+Integrations  |  Depends on 03 04 06 and 08
+WhatsApp activity label ko actual connected communication mein convert karo. Institute-owned conversation history, consent aur staff handoff ek place par visible hon.
+
+Implementation scope
+
+- Implement one official Cloud API or selected BSP adapter with encrypted/server-side credentials, verified webhook handling, tenant account binding, connection health and template sync. Check current provider docs.
+- Store consent purpose/time/source and withdrawal scope. A broad recipient opt-out suppresses relevant business-initiated sends across linked applicants/enquiries; a new enquiry must not reset it. Apply current template/window rules [R1].
+- Persist conversations/messages with incoming/outgoing direction and genuine queued/accepted/delivered/read/failed events. Deduplicate callbacks and reconcile uncertain sends.
+- Add ownership, notes and handoff. Ambiguous shared-number messages go to owner/admin triage; counsellors see only authorized context. Enquiry assignment never grants a whole shared thread, attachment, search result or notification preview.
+UI behaviour. Two-column desktop inbox and separate mobile list/thread. Show connection/setup, consent and permitted enquiry context. Reply/template composer respects permissions and current provider restrictions.
+
+Done when
+
+- A verified inbound message reaches only the correct institute; repeated callback creates one message.
+- Opt-out suppresses relevant queued sends; missing configuration/template approval produces useful setup/error state.
+- Two siblings with different counsellors do not leak thread/history/attachments; a guardian opt-out blocks both relevant pending workflows. A shortcut launch never shows Delivered.
+Code entry points. New WhatsApp adapter/webhook/consent/conversation modules; shared contacts; job outbox; inbox and integration settings.
+Suggested checkpoints. A Provider/consent/template contracts. B Inbox and thread permissions. C Sandbox/test recipient and live verification.
+
+Codex prompt
+
+Implement Feature 11 with one official WhatsApp adapter, server-side tenant credentials and authenticated account-bound webhooks. Persist consent evidence/scope; broad recipient withdrawals suppress applicable sends across all linked applicants/enquiries and survive new enquiries/merges. Enforce current template/window rules. Build responsive inbox ownership, notes, handoff and genuine delivery states. Route ambiguous shared-parent messages to owner/admin triage; counsellors get only explicitly permitted context, never automatic access to the full thread, attachments, search previews or notification snippets. Deduplicate callbacks and reconcile unknown sends. Show honest setup/test/live status and usage controls. Test two siblings assigned to different counsellors, guardian opt-out, invalid/replayed events and correct tenant routing. Use applicable authorization for real recipients.
+
+
+
+Feature 12 Four practical follow up automations
+
+Integrations  |  Depends on 07 to 11
+Open-ended chatbot builder ke bajay four useful institute workflows ship karo: new enquiry acknowledgement, demo reminder, missed-demo recovery aur pending-token reminder.
+
+Implementation scope
+
+- Provide configurable predefined flows: enquiry acknowledgement/brochure; booked-demo confirmation/reminder; no-show reschedule; token/fee-due reminder. Use approved current course/intake details.
+- Each flow defines trigger, recipient, template, delay, allowed hours, frequency cap, budget/usage cap and stop/pause rules. Use the durable outbox and provider adapter.
+- Recheck current eligibility at execution. Replies and human intervention pause appropriate sequences; opt-out, cancellation, rescheduling, verified payment and irrelevant closed states stop the applicable work.
+- Provide preview/dry run, selected test-recipient execution, enable/pause control and run history. No mass reactivation campaign is part of this first release.
+UI behaviour. Four simple automation cards with clear trigger/action/timing/stop summary and preview. Show failed runs and required setup. Keep provider internals out of ordinary flow configuration.
+
+Done when
+
+- A duplicate trigger does not schedule duplicate action; a paid token or rescheduled demo suppresses the obsolete reminder.
+- Reply/opt-out/human pause and quiet hours are honoured at send time, not only when a job is created.
+- Preview lists exact recipients/exclusions; unavailable connection/template approval prevents live activation.
+Code entry points. Demo/enquiry/payment events; job outbox; consent/provider modules; automation settings and run history.
+Suggested checkpoints. A New enquiry and demo reminder flows. B No-show and payment flows. C Preview, caps, stop rules and live activation.
+
+Codex prompt
+
+Implement Feature 12 as four predefined automation workflows: new-enquiry acknowledgement/brochure, demo confirmation/reminder, missed-demo rescheduling and pending-token/fee-due reminders. Depend on existing verified payment, demo, consent, WhatsApp and durable-job modules; do not build a generic visual workflow engine. Configure timing, allowed hours, templates, usage/frequency caps and clear stop rules. Recheck eligibility before every send: replies/human intervention pause appropriate sequences, opt-out stops eligible messaging, rescheduling invalidates old appointments and confirmed payment stops the relevant payment reminder. Add dry-run recipient/exclusion preview, test-recipient execution, enable/pause and run history. Verify duplicate triggers, late replies, stale schedules, paid deposits, quiet hours and unavailable provider configuration.
+
+
+
+Feature 13 Owner dashboard and outcome reporting
+
+Business visibility  |  Depends on 06 07 and 10A; integration metrics after activation
+Owner ko actionable enquiry, demo, admission aur collection numbers do. Activity totals ko business outcomes ke saath connect karo aur metric definitions visible rakho.
+
+Implementation scope
+
+- Add period/course/intake/source/counsellor filters, uncontacted/overdue queues, demo bookings/attendance, confirmed admissions and collected/outstanding fees.
+- Define enquiry-cohort conversion separately from payment-period collections. Automated acknowledgement is not first human response; attempted and connected calls are different measures.
+- Preserve source/counsellor attribution at relevant events. Show legacy unknowns honestly; do not invent old response times, attendance or paid admissions.
+- Compute collections/refunds from the ledger. Optional manually entered campaign spend supports cost per admission only when spend/attribution are available. Add authorized export and drill-down.
+UI behaviour. Show a small set of decision-focused KPI cards, compact funnel and source/counsellor tables. Every count links to matching records; show freshness, denominator and empty states.
+
+Done when
+
+- Each card total reconciles with its drill-down using the same filters and permission scope.
+- Partial payments, completed refunds and legacy Won records do not inflate collected money or verified admissions.
+- Missing campaign spend shows unavailable cost metrics; reassignment does not silently rewrite historical attribution.
+Code entry points. DashboardManager.cs; Dashboard response DTOs/endpoints; admission/payment/demo events; frontend dashboard modules.
+Suggested checkpoints. A Metric definitions and reporting queries. B Dashboard/drill-down UI. C Reconciliation fixtures and filtered export.
+
+Codex prompt
+
+Implement Feature 13 with clear metric definitions before drawing charts. Extend the real owner dashboard for uncontacted/overdue work, demos, confirmed admissions, verified/manual-confirmed collections, refunds and outstanding fees. Separate enquiry cohorts from payment-date reporting and automated acknowledgements from human responses. Preserve source/counsellor attribution at relevant events; display unknown legacy history honestly. Add useful date/course/intake/source/counsellor filters, permission-aware drill-downs and export. Derive money from the ledger, not catalogue fees or Won counts. If optional campaign spend is absent, show cost metrics as unavailable. Build a compact attractive dashboard with accessible tables and useful empty states. Verify every total against its record list and test partial payments, refunds, reassignment and legacy records.
+
+
+
+Feature 14 Institute onboarding and staff handover
+
+Business visibility  |  Depends on 03 to 10A; selected integrations
+Naya institute developer ke database edits ke bina setup kar sake. Staff leave/change hone par enquiries aur follow-ups owner ke control mein rehne chahiye.
+
+Implementation scope
+
+- Extend current onboarding with a resumable checklist: profile/timezone, users, courses/intakes, import, first source, reminders, optional integrations and a test enquiry.
+- Reuse existing company memberships; expose a permission-aware company switcher if multiple memberships exist. Avoid full branch hierarchy/reporting in this scope.
+- Provide staff deactivation/handover: preview open assigned enquiries/tasks, select replacement or unassigned queue, transfer atomically and retain audit history.
+- Add integration/job health and plain-language setup help. Keep subscription collection/manual pilot invoicing documented separately from student payment processing.
+UI behaviour. Short setup checklist with completed/required/optional states and useful next actions. Team screen previews reassignment impact. Company switching clears old cached/list context.
+
+Done when
+
+- A new institute reaches its first real enquiry/action flow without direct database edits.
+- Incomplete WhatsApp/payment activation does not block unrelated core work or show fake success.
+- Removing a counsellor leaves no hidden orphaned work; tenant switching cannot show stale data from the previous institute.
+Code entry points. CompanyManager/UserManager; company/team/onboarding UI; core/storage.js; company switcher; integration and job health views.
+Suggested checkpoints. A Setup checklist and help. B Team handover. C Existing-membership switching and isolation checks.
+
+Codex prompt
+
+Implement Feature 14 by extending existing company/team onboarding. Add a resumable setup checklist for institute profile/timezone, staff, courses/intakes, import, first source, reminders and optional provider setup, ending with a real test enquiry workflow. Reuse existing memberships and add a permission-aware company switcher where applicable; clear tenant-specific cached/UI context on switch. Add deactivation/handover preview so open enquiries and tasks are reassigned or made visibly unassigned, with an audit trail. Build accessible setup/help/integration-health screens using the shared design system. Do not add a full branch hierarchy or SaaS subscription engine. Test a new institute, missing external setup, staff removal and cross-company switching without direct database edits.
+
+
+
+Feature 15 Production readiness and mobile release
+
+Launch gate  |  Depends on All selected release features
+Implemented screens ko verified, deployable release mein convert karo. PWA, Android, integrations aur backups ke status separately prove hon.
+
+Implementation scope
+
+- Verify production HTTPS/CORS/secrets, health checks, structured errors, worker/integration monitoring, database migrations and a documented restore/rollback procedure. Demonstrate restore using isolated data.
+- Run the selected release journey plus tenant/role, interrupted-network, token-expiry and duplicate-event cases. Core pilots label manual communication/collections; integrated releases verify provider events using test modes and authorised recipients.
+- Sync current www assets into Capacitor; verify old demo routes/mock sessions are absent from release bundles. Build/test Android and record physical-device/PWA checks; report iOS signing/device status separately.
+- Confirm offline behaviour accurately: cached shell is not offline data entry. Add a saved local draft only if explicitly implemented/tested; do not promise broad offline sync. Provide release and operator runbooks.
+UI behaviour. Final polish covers 360/390/768/1024/1440 px, keyboard-open forms, long content, empty/error/offline states, focus and readable charts. Keep setup/verification states truthful.
+
+Done when
+
+- Current source builds, scoped checks pass and a real end-to-end test is recorded with separate provider/device evidence.
+- Backup restore and restart/retry recovery are demonstrated; secrets do not appear in browser bundles/log output.
+- Web and Android use the current feature set; unsupported iOS/offline/provider behaviour is explicitly marked unverified.
+Code entry points. Program.cs; deployment configuration; migration scripts; test suites; www/service-worker.js; package scripts; Capacitor Android/iOS assets.
+Suggested checkpoints. A Operational and end-to-end verification. B Responsive/PWA/mobile validation. C Release/runbook handoff.
+
+Codex prompt
+
+Complete Feature 15 for the selected release scope. Verify build/dependencies, production HTTPS/CORS/secrets, health and worker monitoring, reviewed migrations, rollback and an isolated backup restore. Exercise the complete enquiry, demo, communication and token-payment journey plus negative tenant/role, expiry, interruption and duplicate-event cases. Sync the latest www assets into Capacitor and remove obsolete demo/mock production paths only after verifying dependencies. Build and test Android/PWA on available targets; report iOS signing/device verification separately. Check specified responsive widths, accessibility, keyboard, long-content and offline/error states. Claim offline writes or live provider delivery only if demonstrated. Deliver test evidence, screenshots, configuration/runbooks and exact remaining blockers; use current task authorization for deployment.
+
+
+
+Release scope and feature handoff
+
+
+Core pilot
+
+Features 01 to 08, website/QR part of 09, manual-ledger checkpoint 10A, core reporting in 13, 14 and selected-scope 15 checks. Features 11 and 12 are not prerequisites for this manual pilot. Provider metrics/automation remain unavailable until activated.
+
+Integrated release
+
+Complete selected source/provider activation, verified payment flow, Features 11 and 12, full reporting reconciliation and Feature 15 evidence.
+
+Later backlog
+
+Full LMS/video hosting, attendance/payroll, AI calling/chatbot, predictive scoring, visual workflow builders, broad portal integrations, complex branch hierarchy and full offline synchronization.
+
+Ask Codex for this handoff
+
+- Implemented scope and relevant changed files.
+- Migration/backfill result, count reconciliation and recovery boundaries where data changed.
+- Meaningful checks actually run, with pass/fail and environment limitations.
+- Desktop/mobile screenshots for changed UI and the states inspected.
+- Required configuration and distinct local, sandbox and live-provider/device verification status.
+- Any remaining blocker and the next concrete action; update the feature checklist.
+
+Next feature instruction
+
+Continue with Feature XX from the attached FollowUp implementation plan. Verify its dependencies, implement the selected checkpoints, follow the shared UI brief and return the required handoff. Keep the current working product compatible.
+
+Essential demonstration
+
+Show one complete test journey: import or capture enquiry, assign counsellor, record contact, book/reschedule demo, mark attendance, create admission, collect a test token payment, stop the obsolete reminder and reconcile the owner dashboard. Repeat the relevant permission and duplicate-event checks with a second tenant.
+
+
+
+Code references and official documentation
+
+Feature requirements above are implementation decisions based on the inspected project and agreed product direction. These references identify the existing code and the external contracts that Codex should verify during implementation.
+
+S1 Existing domain and authentication
+
+DataContext/Entities/Lead.cs; Course.cs; AppDbContext.cs; Domain/Managers/LeadManager.cs; FollowUpManager.cs; DashboardManager.cs; AuthManager.cs; CompanyAccessService.cs; UserManager.cs; Program.cs.
+
+S2 Existing web and native application
+
+frontend/followup_app/package.json; www/assets/js/app.js; components/app-shell.js; core/storage.js; lead and dashboard feature modules; www/assets/css/tokens.css; app.css; polish.css; www/service-worker.js; Android/iOS bundled public assets.
+
+S3 Existing historical audit
+
+QA-AUDIT-2026-11-25.txt. Treat past smoke-test claims as historical; rerun relevant checks on the actual implementation checkout.
+
+External documentation
+
+R1 WhatsApp Business Messaging Policy. Consent, opt-outs and messaging/template rules. Verify the selected provider/API documentation again during implementation.
+https://business.whatsapp.com/policy
+R2 Razorpay Payment Link webhooks. Payment Link paid, partially paid, expired and cancelled events.
+https://razorpay.com/docs/payments/payment-links/subscribe-to-webhooks/
+R3 Razorpay webhook validation. Signature verification, duplicate events and event-order handling.
+https://razorpay.com/docs/webhooks/validate-test/
+R4 W3C text contrast guidance. Ordinary and large-text contrast targets for the shared UI brief.
+https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html
+External documentation checked on 1 December 2026. Verify current provider API versions, approval requirements and pricing during implementation; this note intentionally does not hard-code provider rates.
+
+

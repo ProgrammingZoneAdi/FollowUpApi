@@ -56,6 +56,7 @@
       let data;
       try { data = payload({ ...Object.fromEntries(new window.FormData(this).entries()), lost_reason: reason.val(), next_follow_up_date: date.val() }); }
       catch (failure) { error.text(failure.message).prop("hidden", false); return; }
+      data.expected_updated_on = lead.updated_on || lead.created_on;
       if (!window.confirm(`Record this follow-up with outcome ${data.status_after_follow_up}? ${data.next_follow_up_date ? "The next appointment will be replaced with your selected date." : "The next appointment will be cleared."}`)) return;
       saving = true; error.text("").prop("hidden", true);
       form.attr("aria-busy", "true").find("input, textarea, select, button").prop("disabled", true); button.text("Saving…");

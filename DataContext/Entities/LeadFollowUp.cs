@@ -2,6 +2,9 @@
 
 public class LeadFollowUp : CompanyBaseEntity
 {
+    public Guid? RequestKey { get; set; }
+    public string? RequestHash { get; set; }
+    public string? Outcome { get; set; }
     public Guid LeadId { get; set; }
 
     public Lead? Lead { get; set; }

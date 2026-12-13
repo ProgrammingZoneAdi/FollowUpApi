@@ -13,14 +13,16 @@ public class FollowUpManager : IFollowUpManager
     private readonly AppDbContext _dbContext;
     private readonly ICompanyAccessService _companyAccessService;
     private readonly ILogger<FollowUpManager> _logger;
+    private readonly IConfiguration _configuration;
     private static readonly string[] AllowedTypes = ["Call", "WhatsApp", "Email", "Meeting", "SMS", "Other"];
     private static readonly string[] AllowedStatuses = ["New", "Contacted", "Follow-up", "Qualified", "Won", "Lost"];
 
-    public FollowUpManager(AppDbContext dbContext, ICompanyAccessService companyAccessService, ILogger<FollowUpManager> logger)
+    public FollowUpManager(AppDbContext dbContext, ICompanyAccessService companyAccessService, ILogger<FollowUpManager> logger, IConfiguration configuration)
     {
         _dbContext = dbContext;
         _companyAccessService = companyAccessService;
         _logger = logger;
+        _configuration = configuration;
     }
 
     public async Task<ServiceResult<PaginationResponse<FollowUpResponse>>> GetFollowUpsAsync(Guid companyId, Guid leadId, Guid requestedByUserId, GetFollowUpsRequest request, CancellationToken cancellationToken = default)
@@ -181,8 +183,8 @@ public class FollowUpManager : IFollowUpManager
             }
 
             // Keep the interaction, lead summary and history consistent under concurrent requests.
-            await using var transaction = await _dbContext.Database.BeginTransactionAsync(
-                System.Data.IsolationLevel.Serializable, cancellationToken);
+            await using var transaction = _dbContext.Database.CurrentTransaction == null
+                ? await _dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken) : null;
             var canManageAll = string.Equals(access.Role, "Owner", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(access.Role, "Admin", StringComparison.OrdinalIgnoreCase);
             var lead = await _dbContext.Leads.FirstOrDefaultAsync(item =>
@@ -193,15 +195,20 @@ public class FollowUpManager : IFollowUpManager
                 return ServiceResult<FollowUpResponse>.NotFound("Lead was not found");
             }
 
+            if (request.ExpectedUpdatedOn.HasValue && !LeadSchedule.VersionMatches(
+                request.ExpectedUpdatedOn.Value.UtcDateTime, lead.UpdatedOn ?? lead.CreatedOn))
+                return ServiceResult<FollowUpResponse>.Conflict("This lead has changed. Reload its details before saving again.");
+
             if (lead.Status is "Won" or "Lost")
             {
                 return ServiceResult<FollowUpResponse>.Conflict("Reopen the lead using the status API before adding a follow-up");
             }
 
             var now = DateTime.UtcNow;
-            if (nextDate.HasValue && nextDate.Value <= now)
+            var scheduleError = LeadSchedule.Validate(lead.Status, status, nextDate, true, now);
+            if (scheduleError is not null)
             {
-                return ServiceResult<FollowUpResponse>.ValidationError("Next follow-up date must be in the future");
+                return ServiceResult<FollowUpResponse>.ValidationError(scheduleError);
             }
 
             var followUp = new LeadFollowUp
@@ -238,7 +245,7 @@ public class FollowUpManager : IFollowUpManager
             lead.UpdatedBy = requestedByUserId;
             _dbContext.LeadFollowUps.Add(followUp);
             await _dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction != null) await transaction.CommitAsync(cancellationToken);
 
             _logger.LogInformation("Follow-up {FollowUpId} added to lead {LeadId} in company {CompanyId} by {UserId}",
                 followUp.Id, leadId, companyId, requestedByUserId);
@@ -260,7 +267,7 @@ public class FollowUpManager : IFollowUpManager
         {
             throw;
         }
-        catch (Npgsql.PostgresException exception) when (exception.SqlState is "40001" or "40P01")
+        catch (Exception exception) when (DatabaseConflict.IsConcurrentWrite(exception))
         {
             _logger.LogWarning(exception, "Concurrent update while adding follow-up to lead {LeadId}", leadId);
             return ServiceResult<FollowUpResponse>.Conflict("Lead changed while saving. Reload its details and retry");
@@ -314,9 +321,7 @@ public class FollowUpManager : IFollowUpManager
 
             // V1 business day is India Standard Time (UTC+05:30).
             // Today's appointments stay in the Today queue, even if their time has passed.
-            var indiaOffset = TimeSpan.FromMinutes(330);
-            var todayInIndia = DateTimeOffset.UtcNow.ToOffset(indiaOffset).Date;
-            var startUtc = new DateTimeOffset(todayInIndia, indiaOffset).UtcDateTime;
+            var startUtc = InstituteTime.Window(companyId, _configuration, DateTime.UtcNow, _dbContext).Start;
             var canViewAll = string.Equals(access.Role, "Owner", StringComparison.OrdinalIgnoreCase) || string.Equals(access.Role, "Admin", StringComparison.OrdinalIgnoreCase);
 
             // Read the current appointment from Leads, not older follow-up records.
@@ -358,6 +363,7 @@ public class FollowUpManager : IFollowUpManager
 
             var response = new PaginationResponse<LeadResponse>
             {
+                TimeZone = InstituteTime.Window(companyId, _configuration, DateTime.UtcNow, _dbContext).Zone,
                 Rows = rows,
                 TotalCount = totalCount,
                 PageNumber = page,
@@ -415,9 +421,7 @@ public class FollowUpManager : IFollowUpManager
 
             // V1 business day is India Standard Time (UTC+05:30).
             // Upcoming starts at tomorrow's midnight in IST; today stays in its own queue.
-            var indiaOffset = TimeSpan.FromMinutes(330);
-            var todayInIndia = DateTimeOffset.UtcNow.ToOffset(indiaOffset).Date;
-            var tomorrowUtc = new DateTimeOffset(todayInIndia.AddDays(1), indiaOffset).UtcDateTime;
+            var tomorrowUtc = InstituteTime.Window(companyId, _configuration, DateTime.UtcNow, _dbContext).End;
             var canViewAll = string.Equals(access.Role, "Owner", StringComparison.OrdinalIgnoreCase) || string.Equals(access.Role, "Admin", StringComparison.OrdinalIgnoreCase);
 
             // Read the current appointment from Leads, not older follow-up records.
@@ -459,6 +463,7 @@ public class FollowUpManager : IFollowUpManager
 
             var response = new PaginationResponse<LeadResponse>
             {
+                TimeZone = InstituteTime.Window(companyId, _configuration, DateTime.UtcNow, _dbContext).Zone,
                 Rows = rows,
                 TotalCount = totalCount,
                 PageNumber = page,
@@ -516,10 +521,9 @@ public class FollowUpManager : IFollowUpManager
 
             // V1 business day is India Standard Time (UTC+05:30).
             // Compare UTC timestamps using [start of today, start of tomorrow).
-            var indiaOffset = TimeSpan.FromMinutes(330);
-            var todayInIndia = DateTimeOffset.UtcNow.ToOffset(indiaOffset).Date;
-            var startUtc = new DateTimeOffset(todayInIndia, indiaOffset).UtcDateTime;
-            var endUtc = startUtc.AddDays(1);
+            var window = InstituteTime.Window(companyId, _configuration, DateTime.UtcNow, _dbContext);
+            var startUtc = window.Start;
+            var endUtc = window.End;
             var canViewAll = string.Equals(access.Role, "Owner", StringComparison.OrdinalIgnoreCase) || string.Equals(access.Role, "Admin", StringComparison.OrdinalIgnoreCase);
 
             // Read the current appointment from Leads, not older follow-up records.
@@ -562,6 +566,7 @@ public class FollowUpManager : IFollowUpManager
 
             var response = new PaginationResponse<LeadResponse>
             {
+                TimeZone = InstituteTime.Window(companyId, _configuration, DateTime.UtcNow, _dbContext).Zone,
                 Rows = rows,
                 TotalCount = totalCount,
                 PageNumber = page,

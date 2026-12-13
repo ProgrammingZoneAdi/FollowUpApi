@@ -5,7 +5,7 @@
 
   function render() {
     if (FollowUp.storage.getToken()) {
-      FollowUp.router.navigate("/dashboard");
+      FollowUp.router.navigate("/today");
       return;
     }
 
@@ -22,7 +22,8 @@
         <section class="login-form-side">
           <div class="login-card">
             <h2>Welcome back</h2>
-            <p>Sign in to continue to your company workspace.</p>
+            <p>Your enquiries, team and next actions—together.</p>
+            <p id="session-notice" role="status" hidden></p>
             <form class="login-form" id="login-form">
               <label class="form-group">
                 <span class="form-label">Email or mobile number</span>
@@ -41,21 +42,23 @@
               </div>
               <div class="login-meta">
                 <label class="checkbox-row"><input id="remember-me" type="checkbox" /> Remember me</label>
+                <a href="#/forgot-password">Forgot password?</a>
               </div>
               <button class="button button-primary full-width" id="login-button" type="submit">
                 Sign in
               </button>
               <p id="login-error" role="alert" hidden></p>
             </form>
-            <div class="demo-note">
-              One workspace for your leads, team and every next conversation.
-            </div>
             <p><a href="#/onboard">Create your company account</a></p>
           </div>
         </section>
       </main>
     `);
 
+    if (FollowUp.sessionNotice) {
+      $("#session-notice").text(FollowUp.sessionNotice).prop("hidden", false);
+      FollowUp.sessionNotice = "";
+    }
     $("#toggle-password").on("click", function () {
       const visible = $("#password").attr("type") === "password";
       $("#password").attr("type", visible ? "text" : "password");
@@ -76,7 +79,7 @@
           try {
             FollowUp.storage.setSession(session, remember);
             $("#password").val("");
-            FollowUp.router.navigate("/dashboard");
+            FollowUp.router.navigate("/today");
           } catch (error) {
             errorMessage.text(error.message || "Unable to save session. Check browser storage settings.").prop("hidden", false);
           }

@@ -18,7 +18,7 @@ const sw = fs.readFileSync(path.join(root, 'service-worker.js'), 'utf8');
 for (const match of sw.matchAll(/"\.\/([^"\n]+)"/g)) assert(fs.existsSync(path.join(root, match[1])), `Missing cache asset: ${match[1]}`);
 const routes = new Map();
 let rendered = '';
-const selection = { html(value) { rendered = value; return this; }, on() { return this; } };
+const selection = { html(value) { rendered = value; return this; }, on() { return this; }, off() { return this; } };
 const context = { window: { FollowUp: {} }, URLSearchParams, navigator: {}, $: () => selection };
 vm.createContext(context);
 for (const file of scripts.filter(file => !file.startsWith('vendor/'))) vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, {filename:file});

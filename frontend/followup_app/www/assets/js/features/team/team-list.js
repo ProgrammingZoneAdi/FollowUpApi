@@ -147,6 +147,7 @@
         return;
       }
       const role = button.closest("tr").find(".team-role").val();
+      if (deactivating && FollowUp.instituteSetup) { FollowUp.instituteSetup.handover(user); return; }
       if (!deactivating && !["Admin", "Counsellor", "Staff"].includes(role)) return;
       if (!deactivating && role.toLowerCase() === String(user.role).toLowerCase()) {
         notice.text("This member already has the selected role.").prop("hidden", false);

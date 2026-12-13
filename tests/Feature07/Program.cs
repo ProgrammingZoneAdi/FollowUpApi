@@ -1,0 +1,91 @@
+using System.Text.Json;
+using FollowUpApi.DataContext;
+using FollowUpApi.DataContext.Entities;
+using FollowUpApi.Domain.Managers;
+using FollowUpApi.Features.Education;
+using FollowUpApi.Features.Workspace;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Npgsql;
+
+int checks = 0;
+void Check(bool ok, string label) { if (!ok) throw new Exception(label); checks++; Console.WriteLine("PASS " + label); }
+JsonElement J(object o) => JsonSerializer.SerializeToElement(o, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+async Task Reject(Func<Task<object>> action, int status, string label) { try { await action(); } catch (WorkspaceException e) when (e.Status == status) { Check(true, label); return; } throw new Exception(label); }
+var config = new ConfigurationBuilder().AddUserSecrets("5d06961b-783b-42b0-b2a0-5e94abf03cfe").AddEnvironmentVariables().Build();
+Check(EducationTransition.Projection.Values.All(x => new[] { "New", "Contacted", "Follow-up", "Qualified", "Won", "Lost" }.Contains(x)), "Projection preserves six-value API vocabulary");
+Check(EducationTransition.Display(new Lead { Status = "Won" }, null) == "Legacy won / unverified", "Legacy Won is never verified admission");
+if (!args.Contains("--database")) { Console.WriteLine($"PASS {checks} rules; DB not requested."); return; }
+var cs = new NpgsqlConnectionStringBuilder(config.GetConnectionString("DefaultConnection"));
+if (cs.Host is not ("localhost" or "127.0.0.1" or "::1")) throw new Exception("Only isolated local QA allowed.");
+cs.Database = "postgres"; var name = "followup_feature07_qa_" + DateTime.UtcNow.ToString("yyyyMMddHHmmss");
+await using (var conn = new NpgsqlConnection(cs.ConnectionString)) { await conn.OpenAsync(); await using var cmd = new NpgsqlCommand("CREATE DATABASE \"" + name + "\"", conn); await cmd.ExecuteNonQueryAsync(); }
+cs.Database = name; Console.WriteLine("Retained isolated QA DB: " + name);
+var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(cs.ConnectionString).Options;
+await using var db = new AppDbContext(options); await db.Database.MigrateAsync();
+Check(!(await db.Database.GetPendingMigrationsAsync()).Any(), "Additive migration applied");
+var tenant = new Company { CompanyName = "QA Education" }; var other = new Company { CompanyName = "Other tenant" };
+var owner = new AppUser { Name = "Owner", Email = "f7owner@example.invalid", Mobile = "9991100000" }; var counsellor = new AppUser { Name = "Counsellor", Email = "f7staff@example.invalid", Mobile = "9991100001" };
+var course = new Course { CompanyId = tenant.Id, CourseName = "Maths" }; var applicant = new Applicant { CompanyId = tenant.Id, Name = "Returning student" };
+db.AddRange(tenant, other, owner, counsellor, course, applicant);
+db.AddRange(new LinkCompanyUser { CompanyId = tenant.Id, UserId = owner.Id, Role = "Owner" }, new LinkCompanyUser { CompanyId = tenant.Id, UserId = counsellor.Id, Role = "Counsellor" });
+var first = new Lead { CompanyId = tenant.Id, LeadName = "First enquiry", CourseId = course.Id, ApplicantId = applicant.Id, AssignedToUserId = counsellor.Id, NextFollowUpDate = DateTime.UtcNow.AddDays(1) };
+var second = new Lead { CompanyId = tenant.Id, LeadName = "Returning enquiry", CourseId = course.Id, ApplicantId = applicant.Id, AssignedToUserId = owner.Id };
+db.AddRange(first, second); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+EducationManager Manager(AppDbContext context) => new(context, new CompanyAccessService(context), config);
+var m = Manager(db);
+var intakeRequest = new IntakeWrite(Guid.NewGuid(), course.Id, "January intake", new DateOnly(2027,1,1), null, "Active", 1, 0);
+var intake = J(await m.SaveIntake(tenant.Id, owner.Id, null, intakeRequest, default)); var intakeId = intake.GetProperty("id").GetGuid();
+Check(J(await m.SaveIntake(tenant.Id, owner.Id, null, intakeRequest, default)).GetProperty("id").GetGuid() == intakeId, "Intake retry idempotent");
+await Reject(() => m.SaveIntake(tenant.Id, counsellor.Id, null, intakeRequest with { RequestKey = Guid.NewGuid() }, default),403,"Intake changes manager-only");
+await Reject(() => m.Detail(other.Id, owner.Id, first.Id, default),403,"Cross-tenant denied");
+await Reject(() => m.Detail(tenant.Id, counsellor.Id, second.Id, default),404,"Assigned-only enquiry denied");
+await m.Plan(tenant.Id, owner.Id, first.Id, new(Guid.NewGuid(),intakeId,"Counselling",first.CreatedOn),default);
+await m.Plan(tenant.Id, owner.Id, second.Id, new(Guid.NewGuid(),intakeId,"Counselling",second.CreatedOn),default);
+Check(await db.Leads.CountAsync(x => x.ApplicantId == applicant.Id) == 2, "Same applicant keeps separate enquiries");
+var starts = DateTimeOffset.UtcNow.AddDays(2);
+var req = new DemoWrite(Guid.NewGuid(),first.Id,intakeId,counsellor.Id,starts,starts.AddHours(1),"Room A","Booked",0);
+var booking = J(await m.Book(tenant.Id,owner.Id,null,req,default)); var bookingId = booking.GetProperty("id").GetGuid();
+Check(J(await m.Book(tenant.Id,owner.Id,null,req,default)).GetProperty("id").GetGuid() == bookingId,"Duplicate booking returns same record");
+await Reject(() => m.Book(tenant.Id,owner.Id,null,req with { RequestKey=Guid.NewGuid(),LeadId=second.Id },default),409,"Capacity blocks extra booking");
+await Reject(() => m.Book(tenant.Id,owner.Id,null,req with { RequestKey=Guid.NewGuid(),LeadId=second.Id,StartsAt=starts.AddMinutes(30),EndsAt=starts.AddMinutes(90) },default),409,"Overlapping counsellor session blocked");
+await Reject(() => m.Book(tenant.Id,owner.Id,bookingId,req with { RequestKey=Guid.NewGuid(),Outcome="Attended",Version=1 },default),400,"Cannot mark future demo attended");
+var reschedule = req with { RequestKey=Guid.NewGuid(),StartsAt=starts.AddDays(1),EndsAt=starts.AddDays(1).AddHours(1),Version=1 };
+var moved=J(await m.Book(tenant.Id,owner.Id,bookingId,reschedule,default));
+Check(moved.GetProperty("version").GetInt64()==2,"Reschedule increments version");
+Check(await db.EducationEvents.CountAsync(x=>x.EntityId==bookingId)==2,"Reschedule preserves versioned history");
+await Reject(()=>m.Book(tenant.Id,owner.Id,bookingId,reschedule with {RequestKey=Guid.NewGuid()},default),409,"Stale booking rejected");
+await m.Book(tenant.Id,owner.Id,bookingId,reschedule with {RequestKey=Guid.NewGuid(),Outcome="Cancelled",Version=2},default);
+Check((await db.DemoBookings.SingleAsync(x=>x.Id==bookingId)).Outcome=="Cancelled","Cancellation is not attendance");
+// Simultaneous competitors for the same one-seat session: exactly one succeeds.
+async Task<bool> Compete(Guid leadId) { await using var ctx=new AppDbContext(options); try { await Manager(ctx).Book(tenant.Id,owner.Id,null,req with {RequestKey=Guid.NewGuid(),LeadId=leadId,StartsAt=starts.AddDays(5),EndsAt=starts.AddDays(5).AddHours(1)},default); return true; } catch(WorkspaceException ex) when(ex.Status==409){return false;} }
+var results=await Task.WhenAll(Compete(first.Id),Compete(second.Id)); Check(results.Count(x=>x)==1,"Concurrent bookings cannot exceed capacity");
+// Isolated historical fixture only, to exercise attendance and no-show after start.
+var past=new DemoBooking{CompanyId=tenant.Id,LeadId=first.Id,CourseId=course.Id,IntakeId=intakeId,CounsellorId=counsellor.Id,StartsAt=DateTime.UtcNow.AddHours(-2),EndsAt=DateTime.UtcNow.AddHours(-1),Location="Past QA"};
+db.DemoBookings.Add(past);await db.SaveChangesAsync();
+await m.Book(tenant.Id,owner.Id,past.Id,new(Guid.NewGuid(),first.Id,intakeId,counsellor.Id,past.StartsAt,past.EndsAt,past.Location,"No-show",1),default);
+Check(J(await m.Agenda(tenant.Id,owner.Id,starts,starts.AddDays(7),true,1,default)).GetProperty("total").GetInt32()==1,"No-show enters recovery independently of date filter");
+Check(!await db.Admissions.AnyAsync(),"No-show or booking does not create admission");
+var attended = new DemoBooking { CompanyId=tenant.Id,LeadId=first.Id,CourseId=course.Id,IntakeId=intakeId,CounsellorId=counsellor.Id,StartsAt=DateTime.UtcNow.AddHours(-4),EndsAt=DateTime.UtcNow.AddHours(-3),Location="Attendance QA" };
+db.DemoBookings.Add(attended);await db.SaveChangesAsync();
+var stageBefore=(await db.Leads.SingleAsync(x=>x.Id==first.Id)).Status;
+await m.Book(tenant.Id,owner.Id,attended.Id,new(Guid.NewGuid(),first.Id,intakeId,counsellor.Id,attended.StartsAt,attended.EndsAt,attended.Location,"Attended",1),default);
+Check((await db.Leads.SingleAsync(x=>x.Id==first.Id)).Status==stageBefore && !await db.Admissions.AnyAsync(),"Attendance does not silently change education/admission/payment");
+var boundary=new DemoBooking{CompanyId=tenant.Id,LeadId=first.Id,CourseId=course.Id,IntakeId=intakeId,CounsellorId=counsellor.Id,StartsAt=new DateTime(2026,12,3,18,45,0,DateTimeKind.Utc),EndsAt=new DateTime(2026,12,3,19,0,0,DateTimeKind.Utc),Location="IST midnight QA"};
+db.DemoBookings.Add(boundary);await db.SaveChangesAsync();
+Check(J(await m.Week(tenant.Id,owner.Id,new DateOnly(2026,12,4),false,1,default)).GetProperty("rows").EnumerateArray().Any(x=>x.GetProperty("booking").GetProperty("id").GetGuid()==boundary.Id),"Week includes IST midnight records before UTC date boundary");
+var pendingReq=new AdmissionWrite(Guid.NewGuid(),applicant.Id,intakeId,123456,false,null,0);
+await Reject(()=>m.SaveAdmission(tenant.Id,counsellor.Id,first.Id,pendingReq,default),403,"Counsellor cannot confirm financial commitment");
+await m.SaveAdmission(tenant.Id,owner.Id,first.Id,pendingReq,default);
+Check((await db.Admissions.SingleAsync()).State=="Pending" && (await db.Admissions.SingleAsync()).AgreedFeePaise==123456,"Pending admission stores exact paise without payment");
+var confirmed=J(await m.SaveAdmission(tenant.Id,owner.Id,first.Id,pendingReq with{RequestKey=Guid.NewGuid(),Confirm=true,AdmissionDate=DateOnly.FromDateTime(DateTime.UtcNow),Version=1},default));
+Check(confirmed.GetProperty("state").GetString()=="Confirmed" && confirmed.GetProperty("confirmedBy").GetGuid()==owner.Id,"Confirmation records actor/date independently of payment");
+Check((await db.Leads.SingleAsync(x=>x.Id==first.Id)).Status=="Won" && (await db.Leads.SingleAsync(x=>x.Id==first.Id)).NextFollowUpDate==null,"Explicit admission projection closes sales scheduling");
+var later=J(await m.SaveIntake(tenant.Id,owner.Id,null,intakeRequest with{RequestKey=Guid.NewGuid(),Name="Later intake",StartsOn=new DateOnly(2027,6,1)},default));
+db.ChangeTracker.Clear();var returnLead=await db.Leads.SingleAsync(x=>x.Id==second.Id);
+await m.Plan(tenant.Id,owner.Id,second.Id,new(Guid.NewGuid(),later.GetProperty("id").GetGuid(),"Counselling",returnLead.UpdatedOn!.Value),default);
+Check((await db.Leads.SingleAsync(x=>x.Id==first.Id)).IntakeId != (await db.Leads.SingleAsync(x=>x.Id==second.Id)).IntakeId,"Returning applicant has distinct intake enquiries");
+await m.SaveIntake(tenant.Id,owner.Id,intakeId,intakeRequest with{RequestKey=Guid.NewGuid(),Version=1,State="Closed"},default);
+Check(J(await m.Detail(tenant.Id,owner.Id,first.Id,default)).GetProperty("admission").GetProperty("state").GetString()=="Confirmed","Closed intake retains historical admission");
+Check(await db.Leads.CountAsync()==2,"Legacy IDs/counts preserved");
+Console.WriteLine($"PASS {checks} Feature07 checks. Application DB untouched.");

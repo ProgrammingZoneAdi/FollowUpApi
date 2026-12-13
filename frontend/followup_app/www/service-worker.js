@@ -1,4 +1,31 @@
-const CACHE_NAME = "followup-shell-v36";
+const CACHE_NAME = "followup-shell-v55";
+// Push contains only a short-lived opaque receipt. Resolve current eligibility
+// immediately before display; never display stale cached student information.
+self.addEventListener("push", event => {
+  event.waitUntil((async () => {
+    try {
+      const payload = event.data?.json();
+      const url = new URL(payload.resolveUrl);
+      if (url.protocol !== "https:" || url.pathname !== "/api/reminders/push/resolve" || !payload.receipt) return;
+      const resolve = displayed => fetch(url.href, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "omit", cache: "no-store", body: JSON.stringify({ receipt: payload.receipt, displayed }) });
+      const response = await resolve(false);
+      if (!response.ok || response.status === 204) return;
+      const current = await response.json();
+      await self.registration.showNotification(current.title, { body: current.body, tag: current.tag, renotify: false, icon: "./assets/icons/app-icon.svg", data: { route: "#/notifications" } });
+      await resolve(true);
+    } catch { /* Network failures never create a false delivery acknowledgement. In-app tasks remain. */ }
+  })());
+});
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const url = new URL("./", self.registration.scope); url.hash = "/notifications";
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const client = windows.find(c => new URL(c.url).origin === url.origin);
+    if (client) { await client.navigate(url.href); await client.focus(); }
+    else await self.clients.openWindow(url.href);
+  })());
+});
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,7 +33,6 @@ const APP_SHELL = [
   "./assets/icons/app-icon.svg",
   "./assets/css/tokens.css",
   "./assets/css/app.css",
-  "./assets/css/polish.css",
   "./vendor/jquery/jquery.min.js",
   "./assets/js/config.js",
   "./assets/js/core/html.js",
@@ -14,9 +40,11 @@ const APP_SHELL = [
   "./assets/js/core/api-client.js",
   "./assets/js/core/router.js",
   "./assets/js/components/toast.js",
+  "./assets/js/components/ui.js",
   "./assets/js/components/app-shell.js",
   "./assets/js/features/auth/auth.service.js",
   "./assets/js/features/auth/auth.view.js",
+  "./assets/js/features/auth/recovery.view.js",
   "./assets/js/features/auth/onboard.view.js",
   "./assets/js/features/auth/profile.view.js",
   "./assets/js/features/auth/profile-editor.js",
@@ -24,8 +52,6 @@ const APP_SHELL = [
   "./assets/js/features/company/company-details.js",
   "./assets/js/features/company/company-editor.js",
   "./assets/js/features/dashboard/dashboard.view.js",
-  "./assets/js/features/leads/leads.data.js",
-  "./assets/js/features/leads/leads.view.js",
   "./assets/js/features/shared/feature-pages.js",
   "./assets/js/features/team/team.service.js",
   "./assets/js/features/team/team-list.js",
@@ -39,6 +65,14 @@ const APP_SHELL = [
   "./assets/js/features/sources/source-list.js",
   "./assets/js/features/sources/source-editor.js",
   "./assets/js/features/leads/lead-create.js",
+  "./assets/js/features/leads/applicants.js",
+  "./assets/js/features/leads/data-transfer.js",
+  "./assets/js/features/leads/workspace.js",
+  "./assets/js/features/leads/education.js",
+  "./assets/js/features/leads/notifications.js",
+  "./assets/js/features/leads/capture.js",
+  "./assets/js/features/leads/finance.js",
+  "./assets/js/features/leads/whatsapp.js",
   "./assets/js/features/leads/lead-list.js",
   "./assets/js/features/leads/lead-details.js",
   "./assets/js/features/leads/lead-editor.js",

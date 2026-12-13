@@ -4,6 +4,8 @@ namespace FollowUpApi.Features.Leads;
 
 public sealed class UpdateLeadRequest
 {
+    [JsonPropertyName("expected_updated_on")]
+    public DateTimeOffset? ExpectedUpdatedOn { get; set; }
     [JsonPropertyName("lead_name")]
     public string LeadName { get; set; } = string.Empty;
 

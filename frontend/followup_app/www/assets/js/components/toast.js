@@ -9,6 +9,9 @@
     });
 
     $("#toast-region").append(toast);
-    window.setTimeout(() => toast.fadeOut(180, () => toast.remove()), 3200);
+    window.setTimeout(() => {
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) toast.remove();
+      else toast.fadeOut(180, () => toast.remove());
+    }, 5000);
   };
 })(window);

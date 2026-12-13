@@ -21,7 +21,7 @@
   function mount(root) {
     const fields = [["current_password", "Current password", "current-password"], ["new_password", "New password", "new-password"], ["confirm_password", "Confirm new password", "new-password"]];
     root.html(`<section class="panel"><header class="panel-header"><h3>Change password</h3></header><div class="panel-body">
-      <p>Use 8–128 characters with uppercase, lowercase, a number and a special character. Existing login sessions are not revoked by this endpoint.</p>
+      <p>Use 8–128 characters with uppercase, lowercase, a number and a special character. Changing your password signs you out on all devices.</p>
       <form class="login-form password-change-form">${fields.map(([name, label, autocomplete]) => `<div class="form-group"><label class="form-label" for="change-${name}">${label}</label>
         <div class="password-field"><input class="field" id="change-${name}" name="${name}" type="password" autocomplete="${autocomplete}" ${name === "current_password" ? "" : 'minlength="8" maxlength="128"'} required />
           <button class="password-toggle" type="button" data-field="${name}" aria-label="Show ${label.toLowerCase()}" aria-controls="change-${name}" aria-pressed="false">
@@ -67,7 +67,9 @@
         if (!data || data.user_id !== session.user.user_id || !data.updated_on || Number.isNaN(Date.parse(data.updated_on))) {
           error.text("Unexpected response. Your password may have changed. Verify by signing in before trying again.").prop("hidden", false); return;
         }
-        message.text("Password changed successfully. Use your new password next time you sign in. Existing sessions remain active.");
+        F.storage.clearSession();
+        F.sessionNotice = "Password changed. All previous sessions have been revoked. Sign in with your new password.";
+        F.router.navigate("/login");
       }).fail(failure => {
         if (!current()) return;
         error.text(`${failure.message || "Unable to change password."} If the connection was interrupted, the change may have saved. Verify by signing in before retrying.`).prop("hidden", false);

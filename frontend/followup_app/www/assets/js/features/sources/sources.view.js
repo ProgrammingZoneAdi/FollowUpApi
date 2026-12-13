@@ -15,7 +15,7 @@
       title: "Lead sources",
       subtitle: `Lead sources for ${company.company_name}`,
       content: `<div id="source-list"></div><section class="panel" ${FollowUp.sources.canManage(company) ? "" : "hidden"}>
-        <div class="panel-header"><div><h3>Create lead source</h3><p>Record where your leads come from. This form saves a real source.</p></div></div>
+        <div class="panel-header"><div><h3>Create lead source</h3><p>Record where your enquiries come from.</p></div></div>
         <div class="panel-body">
           <form class="login-form" id="create-source-form">
             <label class="form-group"><span class="form-label">Source name</span>
@@ -59,7 +59,7 @@
           if (!form[0].isConnected) return;
           form[0].reset();
           refreshList();
-          success.text(`${source.source_name} created successfully. Status: ${source.status}. Source ID: ${source.source_id}`).prop("hidden", false);
+          success.text(`${source.source_name} created successfully. Status: ${source.status}.`).prop("hidden", false);
         })
         .fail((failure) => {
           if (!form[0].isConnected) return;

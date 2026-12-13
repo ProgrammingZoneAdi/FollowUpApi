@@ -48,7 +48,7 @@ public static class CompanyUserEndpoints
         return app;
     }
 
-    private static async Task<IResult> HandleAddCompanyUserAsync(Guid companyId, ClaimsPrincipal currentUser, [FromBody] AddCompanyUserRequest request, IUserManager userManager, CancellationToken cancellationToken)
+    private static async Task<IResult> HandleAddCompanyUserAsync(Guid companyId, ClaimsPrincipal currentUser, [FromBody] AddCompanyUserRequest request, ICompanyAccessService accessService, CancellationToken cancellationToken)
     {
         var userIdValue = currentUser.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -57,16 +57,10 @@ public static class CompanyUserEndpoints
             return Results.Unauthorized();
         }
 
-        var result = await userManager.AddCompanyUserAsync(companyId,requestedByUserId, request, cancellationToken);
-
-        if (result.Success)
-        {
-            var response = ApiResponse<AddCompanyUserResponse>.Ok(result.Data, result.Message);
-
-            return Results.Created($"/api/companies/{companyId}/users/" + $"{result.Data!.UserId}", response);
-        }
-
-        return MapError<AddCompanyUserResponse>(result);
+        var access = await accessService.CheckAccessAsync(companyId, requestedByUserId, Capabilities.StaffRoles, cancellationToken);
+        if (access.Status != CompanyAccessStatus.Granted) return Results.Forbid();
+        return Results.Conflict(ApiResponse<AddCompanyUserResponse>.Fail(
+            "For secure staff onboarding, use POST /api/companies/{companyId}/invitations. Staff set their own password when accepting."));
     }
 
     private static async Task<IResult> HandleGetCompanyUsersAsync(Guid companyId, ClaimsPrincipal currentUser, [AsParameters] GetCompanyUsersRequest request, IUserManager userManager, CancellationToken cancellationToken)

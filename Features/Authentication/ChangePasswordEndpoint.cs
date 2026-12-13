@@ -12,6 +12,7 @@ public static class ChangePasswordEndpoint
             .WithName("ChangePassword")
             .WithTags("Authentication")
             .RequireAuthorization()
+            .RequireRateLimiting("token-redemption")
             .Accepts<ChangePasswordRequest>("application/json")
             .Produces<ApiResponse<ChangePasswordResponse>>(StatusCodes.Status200OK)
             .Produces<ApiResponse<ChangePasswordResponse>>(StatusCodes.Status400BadRequest)

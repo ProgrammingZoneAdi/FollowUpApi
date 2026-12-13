@@ -16,7 +16,7 @@
   function markup(data) {
     const fields = [["Company name", data.company_name], ["Owner name", data.owner_name],
       ["Company mobile", data.mobile], ["Company email", data.email], ["Status", data.status],
-      ["Company ID", data.company_id], ["Created on", F.leadDetails.dateText(data.created_on)],
+      ["Created on", F.leadDetails.dateText(data.created_on)],
       ["Last updated", data.updated_on ? F.leadDetails.dateText(data.updated_on) : "Not updated yet"]];
     return `<dl>${fields.map(([label, value]) => `<dt>${label}</dt><dd class="lead-detail-value">${F.escapeHtml(value || "Not provided")}</dd>`).join("")}</dl>
       <p>Dates use your device timezone. Company contact details may differ from your account profile. Only Owner or Admin can edit these details.</p>`;
@@ -46,7 +46,7 @@
         if (!valid(data, company.company_id)) {
           message.text(""); error.text("Unexpected company response. Please retry.").prop("hidden", false); retry.prop("hidden", false); return;
         }
-        content.html(markup(data) + '<div class="company-editor-host"></div>'); message.text("Current workspace company details loaded from the API.");
+        content.html(markup(data) + '<div class="company-editor-host"></div>'); message.text("Institute details up to date.");
         editor = F.companyEditor.mount(content.find(".company-editor-host"), company, data, () => { editor = null; load(); });
       }).fail(failure => {
         if (!current()) return;

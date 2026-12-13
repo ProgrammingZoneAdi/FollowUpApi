@@ -2,6 +2,13 @@
 
 public class Lead : CompanyBaseEntity
 {
+    public long ReminderVersion { get; set; }
+    public Guid? IntakeId { get; set; }
+    public string? EducationStage { get; set; }
+    public Guid? ApplicantId { get; set; }
+    public Applicant? Applicant { get; set; }
+    public Guid? ContactPointId { get; set; }
+    public ContactPoint? ContactPoint { get; set; }
     public string LeadName { get; set; } = string.Empty;
 
     public string Mobile { get; set; } = string.Empty;
