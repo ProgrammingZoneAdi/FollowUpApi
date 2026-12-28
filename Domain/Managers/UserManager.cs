@@ -115,21 +115,21 @@ public sealed class UserManager : IUserManager
                 .Where(user =>
                     !user.IsDeleted
                     && (
-                        user.Email.ToLower() == email
-                        || user.Mobile == mobile
+                        user.NormalizedEmail == email
+                        || user.NormalizedMobile == mobile
                     ))
                 .ToListAsync(cancellationToken);
 
             var emailMatches = matchingUsers
                 .Where(user =>
                     string.Equals(
-                        user.Email,
+                        user.NormalizedEmail,
                         email,
                         StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
             var mobileMatches = matchingUsers
-                .Where(user => user.Mobile == mobile)
+                .Where(user => user.NormalizedMobile == mobile)
                 .ToList();
 
             if (emailMatches.Count > 1
@@ -162,10 +162,10 @@ public sealed class UserManager : IUserManager
                 // details match the same account.
                 var identityMatches =
                     string.Equals(
-                        appUser.Email,
+                        appUser.NormalizedEmail,
                         email,
                         StringComparison.OrdinalIgnoreCase)
-                    && appUser.Mobile == mobile;
+                    && appUser.NormalizedMobile == mobile;
 
                 if (!identityMatches)
                 {
@@ -700,7 +700,7 @@ public sealed class UserManager : IUserManager
 
     private static string NormalizeMobile(string mobile)
     {
-        return new string(mobile.Where(char.IsDigit).ToArray());
+        return LoginIdentity.Mobile(mobile);
     }
 
     private static string? ValidateProfile(

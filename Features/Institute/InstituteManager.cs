@@ -92,9 +92,14 @@ public sealed class InstituteManager(AppDbContext db, ICompanyAccessService acce
         Require(impact.Member.Status == "Active" && impact.Hash == r.PreviewHash, "Work or membership changed. Refresh the handover preview.", 409);
         var recipient = r.ReplacementUserId ?? actor;
         Require(recipient != target && await db.LinkCompanyUsers.AnyAsync(x => x.CompanyId == tenant && x.UserId == recipient && !x.IsDeleted && x.Status == "Active" && x.User != null && !x.User.IsDeleted && x.User.Status == "Active", ct), "Replacement must be an active member of this institute.");
+        var transferredIds = impact.Demos.Select(x => x.Id).ToHashSet();
+        var resulting = await db.DemoBookings.AsNoTracking().Where(x => x.CompanyId == tenant && !x.IsDeleted && x.Outcome != "Cancelled").ToListAsync(ct);
+        foreach (var item in resulting.Where(x => transferredIds.Contains(x.Id))) item.CounsellorId = recipient;
+        var capacities = await db.CourseIntakes.Where(x => x.CompanyId == tenant).ToDictionaryAsync(x => x.Id, x => x.DemoCapacity, ct);
+        foreach (var item in resulting.Where(x => transferredIds.Contains(x.Id)))
+            Education.DemoSchedulePolicy.Validate(item, resulting, capacities.GetValueOrDefault(item.IntakeId, 1));
         foreach (var demo in impact.Demos)
         {
-            Require(!await db.DemoBookings.AnyAsync(x => x.CompanyId == tenant && x.Id != demo.Id && x.CounsellorId == recipient && !x.IsDeleted && x.Outcome != "Cancelled" && x.StartsAt < demo.EndsAt && x.EndsAt > demo.StartsAt, ct), "Replacement has an overlapping demo. Reschedule it or choose another replacement before handover.", 409);
             demo.CounsellorId = recipient; demo.Version++; demo.UpdatedOn = DateTime.UtcNow; demo.UpdatedBy = actor;
             db.EducationEvents.Add(new() { CompanyId = tenant, LeadId = demo.LeadId, EntityId = demo.Id, Version = demo.Version, Kind = "Demo", Description = "Staff handover; counsellor changed; schedule retained", CreatedBy = actor, RequestKey = Guid.NewGuid() });
         }

@@ -57,7 +57,7 @@
     let job = null, busy = false, courses = [], sources = [], team = [], page = 0, matches = [];
     F.shell.render({ title: "Import & export", subtitle: "Bring your records together, with review before every import.", content: `
       <section class="panel panel-body transfer-workspace">
-        <ol class="transfer-steps" aria-label="Import stages"><li>1 Upload</li><li>2 Map</li><li>3 Review</li><li>4 Import</li><li>5 Results</li></ol>
+        <ol class="transfer-steps" aria-label="Import stages"><li aria-current="step">1 Upload</li><li>2 Map columns</li><li>3 Review</li><li>4 Import</li><li>5 Results</li></ol>
         <p>CSV or one-sheet XLSX · Up to 5 MB / 1,000 rows / 30 columns. Use text cells for phone numbers; paste formulas as values. Existing records are never overwritten by imports.</p>
         <p id="transfer-status" role="status" aria-live="polite">Loading course, source and team mappings…</p><p id="transfer-error" role="alert" hidden></p>
         <div class="transfer-actions"><button class="button button-secondary" id="transfer-retry">Retry setup</button><button class="button button-secondary" id="transfer-template">Download CSV template</button></div>
@@ -66,7 +66,7 @@
         <div id="transfer-job"></div>
       </section>
       <section class="panel panel-body"><h2>Export enquiries</h2><p>Exports include enquiry and activity references. Formula-like cells are escaped for spreadsheet safety. Maximum 5,000 enquiries; narrow your filters for larger datasets.</p>
-        <form id="transfer-export" class="login-form"><div class="form-grid"><label class="form-group"><span class="form-label">Search name, phone or email</span><input class="field" name="search" maxlength="150" /></label><label class="form-group"><span class="form-label">Status</span><select class="field" name="status"><option value="">All statuses</option>${["New", "Contacted", "Follow-up", "Qualified", "Won", "Lost"].map(s => `<option>${s}</option>`).join("")}</select></label><label class="form-group"><span class="form-label">Course</span><select class="field" name="course"><option value="">All courses</option></select></label><label class="form-group"><span class="form-label">Source</span><select class="field" name="source"><option value="">All sources</option></select></label><label class="form-group"><span class="form-label">Assignee</span><select class="field" name="assignee"><option value="">All assignees</option></select></label></div><button class="button button-secondary" type="submit">Download filtered CSV</button></form>
+        <form id="transfer-export" data-filter-only class="login-form"><div class="form-grid"><label class="form-group"><span class="form-label">Search name, phone or email</span><input class="field" name="search" maxlength="150" /></label><label class="form-group"><span class="form-label">Status</span><select class="field" name="status"><option value="">All statuses</option>${["New", "Contacted", "Follow-up", "Qualified", "Won", "Lost"].map(s => `<option>${s}</option>`).join("")}</select></label><label class="form-group"><span class="form-label">Course</span><select class="field" name="course"><option value="">All courses</option></select></label><label class="form-group"><span class="form-label">Source</span><select class="field" name="source"><option value="">All sources</option></select></label><label class="form-group"><span class="form-label">Assignee</span><select class="field" name="assignee"><option value="">All assignees</option></select></label></div><button class="button button-secondary" type="submit">Download filtered CSV</button></form>
       </section>` });
     const root = $(".transfer-workspace"), status = $("#transfer-status"), error = $("#transfer-error"), host = $("#transfer-job");
     async function work(action) {
@@ -85,16 +85,21 @@
       $("#transfer-export [name=course]").html(opts(courses, "course_id", "course_name", null, "All courses"));
       $("#transfer-export [name=source]").html(opts(sources, "source_id", "source_name", null, "All sources"));
       $("#transfer-export [name=assignee]").html(opts(team, "user_id", "name", null, "All assignees"));
-      await jobs(); status.text("Ready. Upload a file or resume a saved import.");
+      for (const kind of ["course","source","assignee"]) {
+        F.choices.enhance($("#transfer-export")[0].elements.namedItem(kind), kind);
+      }
+      await jobs(); $("#transfer-retry").prop("hidden",true); status.text("Ready. Upload a file or resume a saved import.");
     }
     async function jobs() {
       const items = await F.api.get(path + "/imports");
       if (!root[0].isConnected) return;
-      $("#transfer-jobs").html('<option value="">Choose an import</option>' + items.map(x => `<option value="${esc(x.id)}">${esc(x.fileName)} · ${esc(new Date(x.createdOn).toLocaleString())}</option>`).join("")).val(job?.id || "");
+      $("#transfer-jobs").html('<option value="">Choose an import</option>' + items.map(x => `<option value="${esc(x.id)}">${esc(x.fileName)} · ${esc(window.FollowUp.dates.timestamp(x.createdOn))}</option>`).join("")).val(job?.id || "");
     }
     function show(data) {
       if (!root[0].isConnected) return;
       job = data; const c = data.counts;
+      const step = data.rows.every(r=>r.status==="Pending") ? 1 : c.pending || c.ready ? 2 : 4;
+      root.find(".transfer-steps li").removeAttr("aria-current").eq(step).attr("aria-current","step");
       status.text(`${data.fileName}: ${c.total} rows — ${c.imported} imported, ${c.linked} linked, ${c.skipped} skipped, ${c.failed} failed, ${c.ready} ready, ${c.pending} awaiting review.`);
       const pageRows = data.rows.slice(page * 20, page * 20 + 20);
       host.html(`<h2>${esc(data.fileName)}</h2><details ${data.rows.every(r => r.status === "Pending") ? "open" : ""}><summary>2 · Map columns</summary><form id="transfer-map" class="login-form"><p>Name and phone are required. Unmapped optional columns are intentionally ignored. Mapping by name must identify exactly one active course/source/team member.</p><div class="form-grid">${data.fields.map(field => `<label class="form-group"><span class="form-label">${esc(labels[field])}</span><select class="field" name="${field}" ${["name", "phone"].includes(field) ? "required" : ""}><option value="">Not mapped</option>${data.headers.map((h, i) => `<option value="${i}" ${h.toLowerCase() === field ? "selected" : ""}>${esc(h)}</option>`).join("")}</select></label>`).join("")}</div><button class="button button-primary" type="submit">Map & validate preview</button></form></details>
@@ -104,7 +109,7 @@
         <div class="transfer-actions"><button class="button button-secondary" id="transfer-prev">Previous rows</button><span>Page ${page + 1} of ${Math.max(1, Math.ceil(data.rows.length / 20))}</span><button class="button button-secondary" id="transfer-next">Next rows</button></div><div id="transfer-editor"></div>`);
       host.find("#transfer-map").on("submit", function (e) { e.preventDefault(); const columns = {}; new FormData(this).forEach((v, k) => { if (v !== "") columns[k] = Number(v); }); work(async () => show(await F.api.post(path + `/imports/${job.id}/map`, { version: job.version, columns }))); });
       host.find("#transfer-refresh").on("click", () => work(async () => show(await F.api.get(path + `/imports/${job.id}`))));
-      host.find("#transfer-execute").on("click", () => work(async () => { status.text("Importing ready rows. Each committed result is saved; reload after a connection loss."); show(await F.api.post(path + `/imports/${job.id}/execute`, {})); }));
+      host.find("#transfer-execute").on("click", () => work(async () => { root.find(".transfer-steps li").removeAttr("aria-current").eq(3).attr("aria-current","step"); status.text("Importing ready rows. Each committed result is saved; reload after a connection loss."); show(await F.api.post(path + `/imports/${job.id}/execute`, {})); }));
       host.find("#transfer-report").on("click", () => work(() => binary(path + `/imports/${job.id}/report`)));
       host.find("#transfer-prev").on("click", () => { if (page > 0) { page--; show(job); } });
       host.find("#transfer-next").on("click", () => { if ((page + 1) * 20 < job.rows.length) { page++; show(job); } });

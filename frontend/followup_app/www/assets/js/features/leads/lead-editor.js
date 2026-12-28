@@ -30,6 +30,7 @@
       <button class="button button-primary" type="submit">Save changes</button><button class="button button-secondary edit-cancel" type="button">Cancel edit</button></form>`);
     const form = root.find("form"), error = root.find(".edit-error"), state = root.find(".edit-state");
     const save = form.find('[type="submit"]');
+    form.attr("data-draft-id", "lead." + lead.lead_id);
     function fill(name, rows, id, label, currentId, currentName) {
       const field = form.find(`[name="${name}"]`).empty().append($("<option>").val("").text("Not selected"));
       rows.forEach(row => field.append($("<option>").val(row[id]).text(row[label])));
@@ -60,10 +61,11 @@
       if (!canStart()) return;
       editing = true; form.prop("hidden", false); root.find(".edit-lead").prop("hidden", true);
       for (const key of ["lead_name", "mobile", "email", "priority"]) form.find(`[name="${key}"]`).val(lead[key] || "");
-      loadOptions();
+      loadOptions().then(()=>{if(F.drafts?.recover(form[0]))state.text("Recovered local draft. Current record was reloaded; review fields before saving.");});
     });
     root.find(".edit-cancel").on("click", () => {
       if (saving || loading) return;
+      F.drafts?.forget(form[0]);
       editing = false; form.prop("hidden", true); root.find(".edit-lead").prop("hidden", false);
     });
     root.find(".edit-retry").on("click", loadOptions);
@@ -83,6 +85,7 @@
       try {
         await update(company.company_id, lead.lead_id, { ...data, expected_updated_on: lead.updated_on || lead.created_on });
         if (!root[0].isConnected) return;
+        F.drafts?.forget(form[0]);
         editing = false; saving = false; onSaved();
       } catch (failure) {
         if (root[0].isConnected) error.text(failure.message || "Unable to update lead.").prop("hidden", false);

@@ -129,6 +129,9 @@ namespace FollowUpApi.Migrations
                     b.Property<Guid>("LeadId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("OriginalApplicantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasColumnType("text");
@@ -182,6 +185,16 @@ namespace FollowUpApi.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("NormalizedEmail")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("NULLIF(lower(btrim(\"Email\")), '')", true);
+
+                    b.Property<string>("NormalizedMobile")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("followup_login_mobile(\"Mobile\")", true);
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("text");
@@ -201,6 +214,12 @@ namespace FollowUpApi.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("NormalizedEmail")
+                        .IsUnique();
+
+                    b.HasIndex("NormalizedMobile")
+                        .IsUnique();
 
                     b.ToTable("AppUsers");
                 });
@@ -360,6 +379,14 @@ namespace FollowUpApi.Migrations
                     b.Property<DateTime>("ActivatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("BodyBindingsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("BrochureUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uuid");
 
@@ -425,6 +452,10 @@ namespace FollowUpApi.Migrations
 
                     b.Property<DateTime?>("UpdatedOn")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UrlBinding")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<long>("Version")
                         .IsConcurrencyToken()
@@ -714,6 +745,21 @@ namespace FollowUpApi.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("bigint");
 
+                    b.Property<string>("WhatsAppConsentText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("WhatsAppPermission")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("WhatsAppRecipient")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("WhatsAppResult")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CompanyId", "CreatedOn");
@@ -741,6 +787,9 @@ namespace FollowUpApi.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<bool>("AllowIntake")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AllowWhatsApp")
                         .HasColumnType("boolean");
 
                     b.Property<string>("AssignmentJson")
@@ -1274,7 +1323,15 @@ namespace FollowUpApi.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Merchant")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Method")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Mode")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -1857,9 +1914,10 @@ namespace FollowUpApi.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CompanyId");
-
                     b.HasIndex("UserId");
+
+                    b.HasIndex("CompanyId", "UserId")
+                        .IsUnique();
 
                     b.ToTable("LinkCompanyUsers");
                 });
@@ -1907,6 +1965,10 @@ namespace FollowUpApi.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("NextAttempt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1928,12 +1990,70 @@ namespace FollowUpApi.Migrations
 
                     b.HasIndex("CompanyId");
 
-                    b.HasIndex("Merchant", "EventId")
-                        .IsUnique();
-
                     b.HasIndex("State", "NextAttempt");
 
+                    b.HasIndex("Merchant", "Mode", "EventId")
+                        .IsUnique();
+
                     b.ToTable("PaymentInbox");
+                });
+
+            modelBuilder.Entity("FollowUpApi.DataContext.Entities.PendingOperation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Acknowledged")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("ScopeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedOn")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "ActorId", "ScopeId", "Kind")
+                        .IsUnique()
+                        .HasFilter("NOT \"Acknowledged\"");
+
+                    b.ToTable("PendingOperations");
                 });
 
             modelBuilder.Entity("FollowUpApi.DataContext.Entities.ReminderAudit", b =>
@@ -2402,6 +2522,18 @@ namespace FollowUpApi.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("SyncAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("SyncLease")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("SyncLeaseUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("SyncRetryAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("SyncedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2605,6 +2737,10 @@ namespace FollowUpApi.Migrations
 
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("ComponentsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<Guid>("ConversationId")
                         .HasColumnType("uuid");
@@ -3199,6 +3335,17 @@ namespace FollowUpApi.Migrations
                 });
 
             modelBuilder.Entity("FollowUpApi.DataContext.Entities.PaymentInbox", b =>
+                {
+                    b.HasOne("FollowUpApi.DataContext.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("FollowUpApi.DataContext.Entities.PendingOperation", b =>
                 {
                     b.HasOne("FollowUpApi.DataContext.Entities.Company", "Company")
                         .WithMany()

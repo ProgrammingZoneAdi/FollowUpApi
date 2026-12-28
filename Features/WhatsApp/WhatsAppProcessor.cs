@@ -52,7 +52,7 @@ public sealed class WhatsAppProcessor(AppDbContext db, WhatsAppManager manager, 
                 {
                     c.BroadOptOut = true;
                     db.Add(new WhatsAppConsent { CompanyId = tenant, ConversationId = c.Id, Purpose = "All", Granted = false, Source = "Verified inbound opt-out " + providerId, EvidenceAt = time });
-                    foreach (var m in await db.WhatsAppMessages.Where(x => x.CompanyId == tenant && x.ConversationId == c.Id && x.State == "Queued").ToListAsync(ct)) { m.State = "Suppressed"; m.Result = "Verified recipient opt-out."; m.Version++; }
+                    foreach (var m in await db.WhatsAppMessages.Where(x => x.CompanyId == tenant && x.ConversationId == c.Id && (x.State == "Queued" || x.State == "Waiting")).ToListAsync(ct)) { m.State = "Suppressed"; m.Result = "Verified recipient opt-out."; m.Version++; }
                 }
             }
             if (value.TryGetProperty("statuses", out var statuses)) foreach (var status in statuses.EnumerateArray())
@@ -83,6 +83,7 @@ public sealed class WhatsAppProcessor(AppDbContext db, WhatsAppManager manager, 
     }
     public async Task Work(CancellationToken ct)
     {
+        await new WhatsAppFreshness(db, cloud).RefreshOne(ct);
         await db.WhatsAppEvents.Where(x => x.Kind == "Pending callback" && x.CreatedOn < DateTime.UtcNow.AddDays(-7))
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Kind, "Unmatched callback review"), ct);
         // Expired dispatch means outcome unknown; never issue another POST automatically.
@@ -94,13 +95,13 @@ public sealed class WhatsAppProcessor(AppDbContext db, WhatsAppManager manager, 
             await using var transaction = await db.Database.BeginTransactionAsync(ct); await manager.Lock(e.CompanyId, ct);
             var row = await db.WhatsAppEvents.SingleAsync(x => x.Id == e.Id, ct); await Apply(row, ct); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); db.ChangeTracker.Clear();
         }
-        var candidate = await db.WhatsAppMessages.AsNoTracking().Where(x => x.State == "Queued" && (x.NotBefore == null || x.NotBefore <= DateTime.UtcNow)).OrderBy(x => x.CreatedOn).FirstOrDefaultAsync(ct);
+        var candidate = await db.WhatsAppMessages.AsNoTracking().Where(x => (x.State == "Queued" || x.State == "Waiting") && (x.NotBefore == null || x.NotBefore <= DateTime.UtcNow)).OrderBy(x => x.CreatedOn).FirstOrDefaultAsync(ct);
         if (candidate == null) return;
         WhatsAppAccount account; WhatsAppConversation conversation; WhatsAppMessage message;
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             await manager.Lock(candidate.CompanyId, ct);
-            message = await db.WhatsAppMessages.SingleAsync(x => x.Id == candidate.Id, ct); if (message.State != "Queued") return;
+            message = await db.WhatsAppMessages.SingleAsync(x => x.Id == candidate.Id, ct); if (message.State is not ("Queued" or "Waiting")) return;
             conversation = await db.WhatsAppConversations.SingleAsync(x => x.Id == message.ConversationId && x.CompanyId == message.CompanyId, ct);
             account = await db.WhatsAppAccounts.SingleAsync(x => x.CompanyId == message.CompanyId, ct);
             if (!await new Features.Automations.AutomationManager(db, manager).BeforeSend(message, ct))
@@ -116,7 +117,8 @@ public sealed class WhatsAppProcessor(AppDbContext db, WhatsAppManager manager, 
             }
             catch (WorkspaceException ex)
             {
-                message.State = "Suppressed"; message.Result = ex.Message; message.Version++; await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return;
+                message.State = ex.Status == 503 ? "Waiting" : "Suppressed"; message.NotBefore = ex.Status == 503 ? DateTime.UtcNow.AddMinutes(5) : message.NotBefore;
+                message.Result = ex.Message; message.Version++; await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return;
             }
             message.State = "Dispatching"; message.Lease = Guid.NewGuid(); message.LeaseUntil = DateTime.UtcNow.AddMinutes(2); message.Version++;
             await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);

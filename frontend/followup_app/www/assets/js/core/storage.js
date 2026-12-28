@@ -81,7 +81,16 @@
       const session = this.getSession();
       return session?.companies.find((item) => item.company_id === session.active_company_id) || null;
     },
+    async refreshMemberships() {
+      const before=this.getSession();if(!before)return false;
+      const memberships=await window.FollowUp.api.get('/api/account/memberships');
+      if(this.getToken()!==before.access_token)throw new Error("Session changed. Sign in again.");
+      if(!memberships.some(x=>x.company_id===before.active_company_id))throw new Error("Your active institute membership is unavailable. Sign in again or select an active institute.");
+      const target=window.sessionStorage.getItem(keys.session)?window.sessionStorage:window.localStorage;
+      target.setItem(keys.session,JSON.stringify({...before,companies:memberships}));return true;
+    },
     async switchCompany(companyId) {
+      if(window.FollowUp.drafts && !await window.FollowUp.drafts.confirmLeave())return;
       const before = this.getSession(); if (!before) throw new Error("Sign in again.");
       const memberships = await window.FollowUp.api.get('/api/account/memberships');
       if (this.getToken() !== before.access_token) throw new Error("Session changed. Retry from your current account.");
@@ -89,7 +98,7 @@
       const target = window.sessionStorage.getItem(keys.session) ? window.sessionStorage : window.localStorage;
       // A full document reload discards in-flight callbacks, module state and open enquiry details.
       for (const storage of [window.localStorage, window.sessionStorage]) {
-        for (const name of Object.keys(storage)) if (name.startsWith('followup.') && name !== keys.session) storage.removeItem(name);
+        for (const name of Object.keys(storage)) if (name.startsWith('followup.') && name !== keys.session && !name.startsWith('followup.draft.v1.')) storage.removeItem(name);
         storage.removeItem(keys.session);
       }
       target.setItem(keys.session, JSON.stringify({ ...before, companies: memberships, active_company_id: companyId }));
@@ -97,7 +106,9 @@
       window.location.reload();
     },
     clearSession() {
+      window.FollowUp.drafts?.clear();
       for (const storage of [window.localStorage, window.sessionStorage]) {
+        for(const name of Object.keys(storage))if(name.startsWith('followup.draft.v1.'))storage.removeItem(name);
         storage.removeItem(keys.session);
         storage.removeItem("followup.auth.token");
         storage.removeItem("followup.auth.user");

@@ -12,17 +12,21 @@
     $("#app").html(`
       <main class="login-page">
         <section class="login-visual">
-          <div class="login-brand"><span class="brand-mark">F</span> FollowUp</div>
+          <div class="login-brand"><span class="brand-mark" aria-hidden="true">A</span> AdmitOrbit</div>
           <div class="login-story">
-            <div class="eyebrow">Conversations that convert</div>
-            <h1>Turn every enquiry into a clear next step.</h1>
-            <p>Bring leads, reminders and your team into one calm workspace—available on web and mobile.</p>
+            <div class="eyebrow">Admissions workspace</div>
+            <h1>From first enquiry to admission.</h1>
+            <ul class="login-steps">
+              <li>${FollowUp.ui.icon("agenda")} Plan the day’s follow-ups</li>
+              <li>${FollowUp.ui.icon("today")} Manage demos and admissions</li>
+              <li>${FollowUp.ui.icon("payments")} Track payments and balances</li>
+            </ul>
           </div>
         </section>
         <section class="login-form-side">
           <div class="login-card">
             <h2>Welcome back</h2>
-            <p>Your enquiries, team and next actions—together.</p>
+            <p>Sign in to your institute workspace.</p>
             <p id="session-notice" role="status" hidden></p>
             <form class="login-form" id="login-form">
               <label class="form-group">
@@ -49,7 +53,7 @@
               </button>
               <p id="login-error" role="alert" hidden></p>
             </form>
-            <p><a href="#/onboard">Create your company account</a></p>
+            <p><a href="#/onboard">Create your institute account</a></p>
           </div>
         </section>
       </main>

@@ -102,7 +102,12 @@ var payment = new ManualFee(Guid.NewGuid(), account.Version, "Receipt", 100000, 
 await finance.Manual(tenant, owner, lead.Id, payment, default); db.ChangeTracker.Clear();
 await finance.Manual(tenant, owner, lead.Id, payment, default); db.ChangeTracker.Clear();
 Check(await db.FeeEntries.CountAsync() == 1, "Lost-response retry records one manual token receipt");
-await education.SaveAdmission(tenant, owner, lead.Id, new(Guid.NewGuid(), lead.ApplicantId.Value, intake, 2000000, true, DateOnly.FromDateTime(DateTime.UtcNow), 1), default); db.ChangeTracker.Clear();
+var canonicalApplicant=new Applicant{CompanyId=tenant,Name="Reviewed release student identity"};db.Add(canonicalApplicant);await db.SaveChangesAsync();db.ChangeTracker.Clear();
+var originalApplicant=await db.Applicants.AsNoTracking().SingleAsync(x=>x.Id==lead.ApplicantId);
+var merged=await new ApplicantManager(db,access,config).DecideAsync(tenant,originalApplicant.Id,owner,new ApplicantDecisionRequest(canonicalApplicant.Id,originalApplicant.Version,canonicalApplicant.Version,"Isolated release same-person review",true),true,default);
+Check(merged.Success,"Integrated journey merges applicant after token without losing enquiry/receipt");db.ChangeTracker.Clear();
+var currentAdmission=await db.Admissions.AsNoTracking().SingleAsync();
+await education.SaveAdmission(tenant, owner, lead.Id, new(Guid.NewGuid(), canonicalApplicant.Id, intake, 2000000, true, DateOnly.FromDateTime(DateTime.UtcNow), currentAdmission.Version), default); db.ChangeTracker.Clear();
 Check((await db.Leads.SingleAsync()).NextFollowUpDate == null, "Confirmed admission closes obsolete sales schedule");
 var totals = FinanceManager.Totals(await db.FeeAccounts.AsNoTracking().SingleAsync(), await db.FeeEntries.AsNoTracking().ToListAsync());
 Check(totals.Net == 100000 && totals.Outstanding == 1900000, "INR 1000 token against INR 20000 commitment leaves INR 19000");
@@ -125,7 +130,10 @@ foreach (var key in new[]{"AllowedHosts","Reminders:KeyRingPath","DataProtection
 Directory.CreateDirectory("artifacts/release-qa");
 var dump = Path.GetFullPath("artifacts/release-qa/" + name + ".dump");
 async Task RunPg(string exe, params string[] arguments) {
- var startInfo = new ProcessStartInfo(Path.Combine("C:/Program Files/PostgreSQL/18/bin",exe)) { UseShellExecute=false, RedirectStandardError=true, RedirectStandardOutput=true, CreateNoWindow=true };
+ var file=OperatingSystem.IsWindows()?exe:Path.GetFileNameWithoutExtension(exe);
+ var configured=Environment.GetEnvironmentVariable("FOLLOWUP_PG_BIN");
+ var executable=string.IsNullOrWhiteSpace(configured)?file:Path.Combine(configured,file);
+ var startInfo = new ProcessStartInfo(executable) { UseShellExecute=false, RedirectStandardError=true, RedirectStandardOutput=true, CreateNoWindow=true };
  foreach(var arg in arguments) startInfo.ArgumentList.Add(arg);
  startInfo.Environment["PGHOST"]=cs.Host; startInfo.Environment["PGPORT"]=cs.Port.ToString(); startInfo.Environment["PGUSER"]=cs.Username; startInfo.Environment["PGPASSWORD"]=cs.Password;
  using var process = Process.Start(startInfo)!; var err=process.StandardError.ReadToEndAsync(); var stdout=process.StandardOutput.ReadToEndAsync(); await process.WaitForExitAsync(); await Task.WhenAll(err,stdout);
@@ -162,7 +170,9 @@ apiStart.Environment["Cors__AllowedOrigins__0"]="http://127.0.0.1:55456";
 apiStart.Environment["Reminders__KeyRingPath"]=Path.GetFullPath("artifacts/release-qa/"+name+"-keys");
 apiStart.Environment["Jwt__Key"]="Isolated-Feature15-QA-key-not-for-production-000000";
 apiStart.Environment["Jwt__Issuer"]="Feature15QA"; apiStart.Environment["Jwt__Audience"]="Feature15QA";
-foreach(var worker in new[]{"Reminders","Payments","WhatsApp","Automations"}) apiStart.Environment[worker+"__WorkerEnabled"]="false";
+// This isolated database has no provider accounts/subscriptions, so real background workers can
+// run without any external recipient, payment or push request.
+foreach(var worker in new[]{"Reminders","Payments","WhatsApp","Automations"}) apiStart.Environment[worker+"__WorkerEnabled"]="true";
 using(var process=Process.Start(apiStart)!) {
  var apiOutput=process.StandardOutput.ReadToEndAsync(); var apiErrors=process.StandardError.ReadToEndAsync();
  try {
@@ -173,6 +183,8 @@ using(var process=Process.Start(apiStart)!) {
   bool ready=false;
   for(int attempt=0;attempt<3;attempt++) { ready=(await http.GetAsync("/health/ready")).IsSuccessStatusCode; if(ready) break; await Task.Delay(250); }
   Check(ready,"HTTP readiness verifies database and migrations after cold start");
+  for(int attempt=0;attempt<100 && await db.ReminderSignals.AsNoTracking().AnyAsync(x=>x.ProcessedOn==null);attempt++)await Task.Delay(250);
+  Check(!await db.ReminderSignals.AsNoTracking().AnyAsync(x=>x.ProcessedOn==null),"Actual hosted reminder worker processes committed durable signals");
   Check((int)(await http.GetAsync($"/api/companies/{tenant}/operations")).StatusCode==401,"Operations requires authentication");
   using var preflight=new HttpRequestMessage(HttpMethod.Options,"/api/auth/login"); preflight.Headers.Add("Origin","http://localhost:5173"); preflight.Headers.Add("Access-Control-Request-Method","POST");
   var cors=await http.SendAsync(preflight); Check(cors.Headers.Contains("Access-Control-Allow-Origin"),"Known development origin passes CORS");

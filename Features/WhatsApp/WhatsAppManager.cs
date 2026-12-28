@@ -81,7 +81,7 @@ public sealed class WhatsAppManager(AppDbContext db, ICompanyAccessService acces
         await using var tx = await db.Database.BeginTransactionAsync(ct); await Lock(tenant, ct);
         var current = await db.WhatsAppAccounts.SingleAsync(x => x.Id == a.Id, ct);
         Require(current.Version == a.Version, "Settings changed during sync. Retry.", 409);
-        current.TemplatesJson = templates; current.SyncedAt = DateTime.UtcNow; current.Health = "Account binding and templates checked; actual delivery requires an authorized recipient test."; current.Version++;
+        current.TemplatesJson = templates; current.SyncedAt = DateTime.UtcNow; current.SyncAttempts = 0; current.SyncRetryAt = null; current.SyncLease = null; current.Health = "Account binding and templates checked; actual delivery requires an authorized recipient test."; current.Version++;
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return await Health(tenant, actor, ct);
     }
     public async Task<object> List(Guid tenant, Guid actor, int page, CancellationToken ct)
@@ -152,7 +152,7 @@ public sealed class WhatsAppManager(AppDbContext db, ICompanyAccessService acces
         }
         if (r.Purpose == "All") c.BroadOptOut = !r.Granted; c.Version++;
         db.WhatsAppConsents.Add(new() { CompanyId = tenant, ConversationId = id, CreatedBy = actor, Purpose = r.Purpose, Granted = r.Granted, Source = r.Source.Trim(), EvidenceAt = r.EvidenceAt.UtcDateTime });
-        if (!r.Granted) foreach (var m in await db.WhatsAppMessages.Where(x => x.CompanyId == tenant && x.ConversationId == id && x.State == "Queued" && (r.Purpose == "All" || x.Purpose == r.Purpose)).ToListAsync(ct)) { m.State = "Suppressed"; m.Result = "Recipient withdrew consent."; m.Version++; }
+        if (!r.Granted) foreach (var m in await db.WhatsAppMessages.Where(x => x.CompanyId == tenant && x.ConversationId == id && (x.State == "Queued" || x.State == "Waiting") && (r.Purpose == "All" || x.Purpose == r.Purpose)).ToListAsync(ct)) { m.State = "Suppressed"; m.Result = "Recipient withdrew consent."; m.Version++; }
         Audit(tenant, id, actor, "Consent", (r.Granted ? "Granted " : "Withdrawn ") + r.Purpose + ": " + r.Source.Trim());
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return new { c.Version };
     }
@@ -170,18 +170,15 @@ public sealed class WhatsAppManager(AppDbContext db, ICompanyAccessService acces
     }
     public static bool Approved(WhatsAppAccount a, WhatsAppMessage m)
     {
-        using var doc = JsonDocument.Parse(a.TemplatesJson);
-        return doc.RootElement.EnumerateArray().Any(t => t.GetProperty("name").GetString() == m.Template && t.GetProperty("language").GetString() == m.Language && t.GetProperty("status").GetString() == "APPROVED"
-            && string.Equals(t.GetProperty("category").GetString(), m.Purpose, StringComparison.OrdinalIgnoreCase)
-            && t.GetProperty("components").EnumerateArray().All(c => c.GetProperty("type").GetString() is "BODY" or "FOOTER" || (c.GetProperty("type").GetString() == "HEADER" && c.TryGetProperty("format", out var format) && format.GetString() == "TEXT"))
-            && !t.GetRawText().Contains("{{", StringComparison.Ordinal));
+        return TemplateComponents.Approved(a, m);
     }
     public async Task Eligible(WhatsAppAccount a, WhatsAppConversation c, WhatsAppMessage m, CancellationToken ct)
     {
-        Require(a.Enabled && a.SyncedAt > DateTime.UtcNow.AddHours(-24), "Connection disabled or template sync expired. Ask owner to sync.", 409);
+        Require(a.Enabled, "Connection disabled; owner review required.", 409);
+        Require(a.SyncedAt > DateTime.UtcNow.AddHours(-24), "Waiting for managed account/template refresh.", 503);
         Require(!a.TestMode || a.TestRecipients.Split(',').Contains(c.Recipient), "Recipient is not on the authorized test list.", 409);
         Require(await HasConsent(c, m.Purpose, ct), "Recipient consent is missing or withdrawn.", 409);
-        if (m.Kind == "Template") Require(Approved(a, m), "Select a currently approved matching-purpose template with no dynamic parameters. Sync templates first.", 409);
+        if (m.Kind == "Template") Require(Approved(a, m), "Select a currently approved matching-purpose template. Dynamic components require a configured automation binding.", 409);
         else Require(m.Purpose == "Service" && c.LastInboundAt > DateTime.UtcNow.AddHours(-24), "The 24-hour reply window is closed. Use an approved template.", 409);
     }
     public async Task<object> Queue(Guid tenant, Guid actor, Guid id, MessageDraft r, CancellationToken ct)

@@ -1,0 +1,20 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+let company='a', dialog, now=Date.now();const events={}, saved=new Map();
+const sessionStorage={getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
+const document={activeElement:null,addEventListener:(n,f)=>events[n]=f,body:{append:d=>dialog=d},createElement:()=>({handlers:{},setAttribute(){},addEventListener(n,f){this.handlers[n]=f;},showModal(){},close(){},remove(){},querySelector(){return {};}})};
+const window={FollowUp:{storage:{getToken:()=> 'token',getUser:()=>({user_id:'user'}),getCompany:()=>({company_id:company})}},addEventListener:(n,f)=>events[n]=f};
+vm.runInNewContext(fs.readFileSync('www/assets/js/core/drafts.js','utf8'),{window,document,sessionStorage,Date:{now:()=>now},Map,Array,JSON});
+const d=window.FollowUp.drafts;
+function form(id='lead.1', value='Current server value'){const f={dataset:id?{draftId:id}:{},isConnected:true,elements:[{name:'lead_name',value,type:'text'}],querySelector:()=>null,getAttribute:()=>null};f.elements[0].form=f;return f;}
+const original=form();events.focusin({target:original.elements[0]});original.elements[0].value='Unsaved student';assert.equal(d.dirty().length,1);
+let leaving=d.confirmLeave();dialog.handlers.click({target:{dataset:{choice:'stay'}}});assert.equal(await leaving,false);assert.equal(original.elements[0].value,'Unsaved student');
+leaving=d.confirmLeave();dialog.handlers.click({target:{dataset:{choice:'save'}}});assert.equal(await leaving,true);assert.equal(d.dirty().length,0);assert.equal(saved.size,1);
+original.isConnected=false;const restored=form('lead.1','Fresh server record');assert.equal(d.recover(restored),true);assert.equal(restored.elements[0].value,'Unsaved student');
+leaving=d.confirmLeave();dialog.handlers.click({target:{dataset:{choice:'discard'}}});assert.equal(await leaving,true);assert.equal(restored.elements[0].value,'Fresh server record');assert.equal(saved.size,0);
+events.focusin({target:restored.elements[0]});restored.elements[0].value='Draft again';leaving=d.confirmLeave();dialog.handlers.click({target:{dataset:{choice:'save'}}});await leaving;
+company='b';assert.equal(d.recover(form()),false);company='a';now+=5*60*60*1000;assert.equal(d.recover(form()),false);assert.equal(saved.size,0);
+const payment=form(null);events.focusin({target:payment.elements[0]});payment.elements[0].value='Payment edited';leaving=d.confirmLeave();assert(!dialog.innerHTML.includes('data-choice="save"'));dialog.handlers.click({target:{dataset:{choice:'stay'}}});await leaving;
+let prevented=false;events.beforeunload({preventDefault(){prevented=true;}});assert(prevented);d.clear();assert.equal(d.dirty().length,0);
+console.log('PASS F10 draft Save/Discard/Stay, fresh-record restoration, tenant isolation, expiry, financial no-auto-save and unload guard');

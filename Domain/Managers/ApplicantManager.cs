@@ -12,6 +12,38 @@ public sealed class ApplicantManager(AppDbContext db, ICompanyAccessService acce
     private readonly ApplicantCompatibility compatibility = new(db, configuration);
     private static bool ReasonValid(string? reason) => !string.IsNullOrWhiteSpace(reason) && reason.Trim().Length <= 500;
 
+    public async Task<ServiceResult<object>> RepairAdmissionIdentityAsync(Guid companyId, Guid admissionId, Guid actor, long version, string reason, CancellationToken ct)
+    {
+        if (!await access.HasCapabilityAsync(companyId, actor, "contacts.merge", ct)) return ServiceResult<object>.Forbidden("Merge review permission required.");
+        if (!ReasonValid(reason)) return ServiceResult<object>.ValidationError("A review reason is required.");
+        await using var tx = await db.Database.BeginTransactionAsync(ct); await compatibility.LockAsync(companyId, ct);
+        var admission = await db.Admissions.SingleOrDefaultAsync(x => x.CompanyId == companyId && x.Id == admissionId, ct);
+        if (admission == null) return ServiceResult<object>.NotFound("Admission not found.");
+        if (admission.Version != version) return ServiceResult<object>.Conflict("Admission changed; reload before repair.");
+        var lead = await db.Leads.SingleAsync(x => x.CompanyId == companyId && x.Id == admission.LeadId, ct);
+        var seen = new HashSet<Guid>(); var current = admission.ApplicantId;
+        while (seen.Add(current))
+        {
+            var person = await db.Applicants.SingleOrDefaultAsync(x => x.CompanyId == companyId && x.Id == current, ct);
+            if (person == null || person.IsDeleted) return ServiceResult<object>.Conflict("Identity mapping requires manual review; no change made.");
+            if (person.MergedIntoId == null) break;
+            current = person.MergedIntoId.Value;
+        }
+        if (current != lead.ApplicantId || current == admission.ApplicantId)
+            return ServiceResult<object>.Conflict("No unambiguous completed same-person mapping to repair.");
+        var canonical = await db.Applicants.SingleAsync(x => x.CompanyId == companyId && x.Id == current, ct);
+        if (canonical.MergedIntoId != null) return ServiceResult<object>.Conflict("Cyclic mapping requires manual review.");
+        var before = System.Text.Json.JsonSerializer.Serialize(admission);
+        admission.OriginalApplicantId ??= admission.ApplicantId; admission.ApplicantId = current; admission.Version++;
+        admission.UpdatedBy = actor; admission.UpdatedOn = DateTime.UtcNow;
+        db.EducationEvents.Add(new EducationEvent { CompanyId = companyId, LeadId = lead.Id, EntityId = admission.Id,
+            Kind = "AdmissionIdentityRepair", Version = admission.Version, CreatedBy = actor, RequestKey = Guid.NewGuid(),
+            Description = "Reviewed historical merge mapping; no money changed: " + reason.Trim(), BeforeJson = before,
+            AfterJson = System.Text.Json.JsonSerializer.Serialize(admission) });
+        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        return ServiceResult<object>.Ok(new { admission.Id, admission.Version }, "Current identity repaired; original commitment and ledger retained.");
+    }
+
     public async Task<ServiceResult<object>> MatchesAsync(Guid companyId, Guid actor, string? raw, CancellationToken ct)
     {
         var permission = await access.CheckAccessAsync(companyId, actor, [], ct);
@@ -119,6 +151,21 @@ public sealed class ApplicantManager(AppDbContext db, ICompanyAccessService acce
             if (target == null) return ServiceResult<object>.NotFound("Target applicant unavailable.");
             if (target.Version != request.TargetVersion) return ServiceResult<object>.Conflict("Target applicant changed. Reload before merging.");
             var leads = await db.Leads.Where(x => x.CompanyId == companyId && x.ApplicantId == source.Id).ToListAsync(ct);
+            var leadIds = leads.Select(x => x.Id).ToArray();
+            var admissions = await db.Admissions.Where(x => x.CompanyId == companyId && leadIds.Contains(x.LeadId)).ToListAsync(ct);
+            if (admissions.Any(x => x.ApplicantId != source.Id))
+                return ServiceResult<object>.Conflict("An admission identity is already inconsistent. Review its merge mapping before merging; nothing was changed.");
+            foreach (var admission in admissions)
+            {
+                var before = System.Text.Json.JsonSerializer.Serialize(admission);
+                admission.OriginalApplicantId ??= admission.ApplicantId;
+                admission.ApplicantId = target.Id; admission.Version++;
+                admission.UpdatedBy = actor; admission.UpdatedOn = DateTime.UtcNow;
+                db.EducationEvents.Add(new EducationEvent { CompanyId = companyId, LeadId = admission.LeadId,
+                    EntityId = admission.Id, Version = admission.Version, Kind = "AdmissionIdentity", CreatedBy = actor,
+                    RequestKey = Guid.NewGuid(), Description = "Verified same-person merge; financial commitment and original identity retained: " + request.Reason.Trim(),
+                    BeforeJson = before, AfterJson = System.Text.Json.JsonSerializer.Serialize(admission) });
+            }
             var links = await db.ApplicantContacts.Where(x => x.CompanyId == companyId && x.ApplicantId == source.Id).ToListAsync(ct);
             foreach (var link in links)
                 if (!await db.ApplicantContacts.AnyAsync(x => x.CompanyId == companyId && x.ApplicantId == target.Id && x.ContactPointId == link.ContactPointId, ct))

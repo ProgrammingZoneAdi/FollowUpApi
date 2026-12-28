@@ -21,7 +21,8 @@ assert.equal(s.getCompany().company_id, 'b'); assert.equal(s.getCompany().role, 
 assert.equal(s.getToken(), 'test-session'); assert.equal(localStorage.getItem('followup.leads.context'), null);
 assert.equal(sessionStorage.getItem('followup.open.enquiry'), null); assert.equal(localStorage.getItem('unrelated.preference'), 'keep');
 assert.equal(route, '/#/today'); assert.equal(reloads, 1);
-memberships = [{ company_id: 'b', role: 'Counsellor' }];
+memberships = [{ company_id: 'b', role: 'Staff' }];
+await s.refreshMemberships();assert.equal(s.getCompany().role,'Staff');
 await assert.rejects(() => s.switchCompany('a'), /no longer active/);
 assert.equal(s.getCompany().company_id, 'b'); assert.equal(reloads, 1);
 window.FollowUp.api.get = async () => { s.clearSession(); return memberships; };

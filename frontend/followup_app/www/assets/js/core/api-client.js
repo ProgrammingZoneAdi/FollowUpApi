@@ -44,7 +44,9 @@
       const fallback = status === "timeout"
         ? "Request timed out. The request may have completed; check before retrying."
         : xhr.status === 0
-          ? "Cannot reach the API. Check your connection and make sure the backend is running."
+          ? (FollowUp.config.environment === "development"
+            ? "Cannot reach " + FollowUp.config.apiBaseUrl + ". Check dotnet run and npm start on the laptop. Use the address printed by npm start."
+            : "Cannot reach the API. Check your connection and make sure the backend is running.")
           : "Request failed. Please try again.";
       const failure = new Error(xhr.status === 409
         ? (message || "The record changed.") + " Close and reopen the details to reload; your changes have not been automatically retried."

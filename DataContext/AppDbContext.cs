@@ -5,6 +5,7 @@ namespace FollowUpApi.DataContext;
 
 public class AppDbContext : DbContext
 {
+    public DbSet<PendingOperation> PendingOperations => Set<PendingOperation>();
     public DbSet<ReportingAttribution> ReportingAttributions => Set<ReportingAttribution>();
     public DbSet<StaffHandover> StaffHandovers => Set<StaffHandover>();
 
@@ -23,6 +24,7 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<PendingOperation>().HasIndex(x => new { x.CompanyId, x.ActorId, x.ScopeId, x.Kind }).IsUnique().HasFilter("NOT \"Acknowledged\"");
         modelBuilder.Entity<Company>().Property(x => x.SetupVersion).IsConcurrencyToken();
         modelBuilder.Entity<StaffHandover>().HasIndex(x => new { x.CompanyId, x.RequestKey }).IsUnique();
         modelBuilder.Entity<ReportingAttribution>().HasIndex(x => new { x.CompanyId, x.Kind, x.EntityId }).IsUnique();
@@ -85,6 +87,11 @@ public class AppDbContext : DbContext
         // Existing column: no data rewrite or schema migration required.
         modelBuilder.Entity<Lead>().Property(lead => lead.UpdatedOn).IsConcurrencyToken();
         modelBuilder.Entity<AppUser>().Property(user => user.SecurityVersion).IsConcurrencyToken();
+        modelBuilder.Entity<AppUser>().Property(x => x.NormalizedEmail).HasComputedColumnSql(Common.LoginIdentity.EmailSql, stored: true);
+        modelBuilder.Entity<AppUser>().Property(x => x.NormalizedMobile).HasComputedColumnSql(Common.LoginIdentity.MobileSql, stored: true);
+        modelBuilder.Entity<AppUser>().HasIndex(x => x.NormalizedEmail).IsUnique();
+        modelBuilder.Entity<AppUser>().HasIndex(x => x.NormalizedMobile).IsUnique();
+        modelBuilder.Entity<LinkCompanyUser>().HasIndex(x => new { x.CompanyId, x.UserId }).IsUnique();
         modelBuilder.Entity<AccountToken>().HasIndex(token => token.TokenHash).IsUnique();
         modelBuilder.Entity<AccountToken>().Property(token => token.TokenHash).HasMaxLength(64);
         modelBuilder.Entity<AccountToken>().Property(token => token.ConsumedOn).IsConcurrencyToken();

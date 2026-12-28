@@ -4,17 +4,17 @@
   const escape = FollowUp.escapeHtml;
 
   function rowsMarkup(rows, company) {
-    return rows.map((course, index) => `<tr><td>${escape(course.course_name)}</td>
-      <td>${escape(course.duration)}</td><td>${course.fees == null ? "Not specified" : escape(course.fees)}</td>
-      <td>${escape(course.status)}</td><td>${FollowUp.courses.canManage(company) ? `<button class="button button-secondary course-edit" data-index="${index}" type="button">Edit</button>` : "—"}
+    return rows.map((course, index) => `<tr><td data-label="Course name"><span class="directory-entry">${FollowUp.ui.icon("courses")}${escape(course.course_name)}</span></td>
+      <td data-label="Duration">${escape(course.duration)}</td><td data-label="Fees">${course.fees == null ? "Not specified" : escape(course.fees)}</td>
+      <td data-label="Status">${FollowUp.ui.badge(course.status)}</td><td data-label="Actions">${FollowUp.courses.canManage(company) ? `<button class="button button-secondary course-edit" data-index="${index}" type="button">Edit</button>` : "—"}
       ${FollowUp.courses.canDeactivate(company, course) ? `<button class="button button-secondary course-deactivate" data-index="${index}" type="button">Deactivate</button>` : ""}</td></tr>`).join("");
   }
 
   function mount(root, company) {
     root.html(`<section class="panel">
-      <div class="panel-header"><h3>Company courses</h3></div>
+      <div class="panel-header"><h3>Course catalogue</h3></div>
       <div class="panel-body">
-        <form class="toolbar course-filters">
+        <form class="admin-search toolbar course-filters">
           <label class="form-group"><span class="form-label">Search name or duration</span>
             <input class="field" name="search" maxlength="100" type="search" /></label>
           <label class="form-group"><span class="form-label">Status</span>
@@ -27,7 +27,7 @@
         <p class="course-list-error" role="alert" hidden></p>
         <p class="course-deactivate-result" role="status" hidden></p>
         <button class="button button-secondary course-retry" type="button" hidden>Retry</button>
-        <div class="table-wrap" hidden><table class="data-table"><caption>Company courses</caption>
+        <div class="table-wrap" hidden><table class="data-table admin-table"><caption class="sr-only">Course catalogue</caption>
           <thead><tr><th scope="col">Course name</th><th scope="col">Duration</th><th scope="col">Fees</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody></tbody></table></div>
         <div class="toolbar"><button class="button button-secondary course-prev" type="button" disabled>Previous</button>
           <span class="course-page" aria-live="polite"></span>

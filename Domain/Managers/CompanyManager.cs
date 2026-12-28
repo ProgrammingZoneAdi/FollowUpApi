@@ -53,7 +53,7 @@ public class CompanyManager : ICompanyManager
         }
 
         var userAlreadyExists = await _dbContext.AppUsers.AsNoTracking()
-            .AnyAsync(user => !user.IsDeleted && (user.Mobile == mobile || user.Email.ToLower() == email), cancellationToken);
+            .AnyAsync(user => user.NormalizedMobile == mobile || user.NormalizedEmail == email, cancellationToken);
 
         if (userAlreadyExists)
         {
@@ -120,7 +120,7 @@ public class CompanyManager : ICompanyManager
         {
             await transaction.RollbackAsync(CancellationToken.None);
 
-            _logger.LogWarning( exception, "Database update failed while onboarding company {CompanyName}",companyName);
+            _logger.LogWarning("Database conflict while onboarding company; exception type {Type}", exception.GetType().Name);
 
             return ApiResponse<CompanyOnboardResponse>.Fail("Company could not be onboarded because the data conflicts with an existing record");
         }
@@ -287,7 +287,7 @@ public class CompanyManager : ICompanyManager
 
     private static string NormalizeMobile(string mobile)
     {
-        return new string(mobile.Where(char.IsDigit).ToArray());
+        return LoginIdentity.Mobile(mobile);
     }
 
     private static string? ValidateRequest(string companyName, string ownerName, string mobile, string email , string password)

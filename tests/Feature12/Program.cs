@@ -108,7 +108,7 @@ await db.Leads.Where(x => x.Id == lead2.Id).ExecuteUpdateAsync(s => s.SetPropert
 await Auto(db).Work(default); db.ChangeTracker.Clear();
 var feeRun = await db.AutomationRuns.AsNoTracking().SingleAsync(x => x.RuleId == feeRule.Id);
 Check(feeRun.State == "Queued", "Sales Won does not stop legitimate unpaid token task");
-db.Add(new FeeEntry { CompanyId = tenant.Id, FeeAccountId = fee.Id, Kind = "Receipt", AmountPaise = 100000, Evidence = "Razorpay test", UniqueKey = "test-only", OccurredAt = DateTime.UtcNow });
+db.Add(new FeeEntry { CompanyId = tenant.Id, FeeAccountId = fee.Id, Kind = "Receipt", AmountPaise = 100000, Evidence = "Razorpay test", Mode = "test", Merchant = "acc_qa", UniqueKey = "test-only", OccurredAt = DateTime.UtcNow });
 await db.SaveChangesAsync(); db.ChangeTracker.Clear();
 Check((await Auto(db).Eligibility(feeRule, feeRun, default)).Reason == "", "Sandbox receipt is not real paid deposit");
 db.Add(new FeeEntry { CompanyId = tenant.Id, FeeAccountId = fee.Id, Kind = "Receipt", AmountPaise = 100000, Evidence = "Manual", UniqueKey = "real-manual", OccurredAt = DateTime.UtcNow });

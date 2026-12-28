@@ -35,7 +35,8 @@ public sealed class EducationManager(AppDbContext db, ICompanyAccessService acce
         Func<bool, Task<(object Result, EducationEvent Event)>> action, CancellationToken ct)
     {
         Require(key != Guid.Empty, "A request key is required.");
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Collection may own the transaction spanning admission and ledger.
+        await using var tx = db.Database.CurrentTransaction == null ? await db.Database.BeginTransactionAsync(ct) : null;
         await new ApplicantCompatibility(db, config).LockAsync(tenant, ct);
         var manager = await Access(tenant, actor, admin, ct);
         if (leadId.HasValue) await Lead(tenant, actor, leadId.Value, manager, ct);
@@ -51,7 +52,7 @@ public sealed class EducationManager(AppDbContext db, ICompanyAccessService acce
         audit.RequestKey = key; audit.RequestHash = hash; audit.ResultJson = Json(result);
         db.EducationEvents.Add(audit);
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+        if (tx != null) await tx.CommitAsync(ct);
         return result;
     }
     private async Task<CourseIntake> Intake(Guid tenant, Guid id, Guid? courseId, bool active, CancellationToken ct)
@@ -155,10 +156,8 @@ public sealed class EducationManager(AppDbContext db, ICompanyAccessService acce
             var counsellor = await access.CheckAccessAsync(tenant, r.CounsellorId, ["Owner", "Admin", "Counsellor", "Staff"], ct);
             Require(counsellor.Status == CompanyAccessStatus.Granted && (manager || r.CounsellorId == actor), "Choose an active permitted counsellor.", 403);
             var overlaps = await db.DemoBookings.Where(x => x.CompanyId == tenant && x.Id != id && x.Outcome != "Cancelled" && x.StartsAt < r.EndsAt.UtcDateTime && x.EndsAt > r.StartsAt.UtcDateTime).ToListAsync(ct);
-            Require(!overlaps.Any(x => x.LeadId == lead.Id), "This enquiry already has an overlapping demo.", 409);
-            var assigned = overlaps.Where(x => x.CounsellorId == r.CounsellorId).ToList();
-            Require(assigned.All(x => x.IntakeId == r.IntakeId && x.StartsAt == r.StartsAt.UtcDateTime && x.EndsAt == r.EndsAt.UtcDateTime && x.Location == r.Location.Trim()), "Counsellor has another overlapping appointment.", 409);
-            Require(assigned.Count < intake.DemoCapacity, "This demo session is full.", 409);
+            DemoSchedulePolicy.Validate(new DemoBooking { Id = id ?? Guid.NewGuid(), LeadId = lead.Id, IntakeId = r.IntakeId,
+                CounsellorId = r.CounsellorId, StartsAt = r.StartsAt.UtcDateTime, EndsAt = r.EndsAt.UtcDateTime, Location = r.Location.Trim() }, overlaps, intake.DemoCapacity);
         }
         else
         {
@@ -188,7 +187,7 @@ public sealed class EducationManager(AppDbContext db, ICompanyAccessService acce
             Require(existing.AgreedFeePaise == r.AgreedFeePaise && existing.ApplicantId == r.ApplicantId && existing.IntakeId == r.IntakeId,
                 "A ledger already exists. Preserve its admission commitment; use audited fee charges/credits for corrections.", 409);
         Require(!r.Confirm || r.AdmissionDate.HasValue && r.AdmissionDate.Value <= DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(InstituteTime.Window(tenant, config, DateTime.UtcNow, db).Zone))), "Choose an admission date no later than today.");
-        var item = existing ?? new Admission { CompanyId = tenant, LeadId = id, ApplicantId = r.ApplicantId, CourseId = lead.CourseId!.Value, IntakeId = r.IntakeId, CreatedBy = actor };
+        var item = existing ?? new Admission { CompanyId = tenant, LeadId = id, ApplicantId = r.ApplicantId, OriginalApplicantId = r.ApplicantId, CourseId = lead.CourseId!.Value, IntakeId = r.IntakeId, CreatedBy = actor };
         var before = existing == null ? "null" : Json(existing);
         item.AgreedFeePaise = r.AgreedFeePaise;
         if (r.Confirm) { item.State = "Confirmed"; item.AdmissionDate = r.AdmissionDate; item.ConfirmedBy = actor; item.ConfirmedOn = DateTime.UtcNow; }

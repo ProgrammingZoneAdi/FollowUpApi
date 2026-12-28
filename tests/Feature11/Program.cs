@@ -127,6 +127,22 @@ conversation = await db.WhatsAppConversations.AsNoTracking().SingleAsync();
 await Denied(async () => { await Manager(db).Consent(tenant.Id, owner.Id, conversation.Id, new(conversation.Version, "All", true, "Old evidence cannot undo STOP", DateTimeOffset.UtcNow.AddDays(-5)), default); }, 409, "Old consent evidence cannot override a later withdrawal");
 await db.LinkCompanyUsers.Where(x => x.UserId == staff.Id).ExecuteUpdateAsync(x => x.SetProperty(l => l.Status, "Inactive"));
 await Denied(async () => { await Manager(db).Thread(tenant.Id, staff.Id, conversation.Id, 1, default); }, 403, "Removed staff cannot retain message access");
+var refreshDraft = template with { RequestKey = Guid.NewGuid() };
+await Manager(db).Queue(tenant.Id, owner.Id, conversation.Id, refreshDraft, default); db.ChangeTracker.Clear();
+await db.WhatsAppAccounts.ExecuteUpdateAsync(s => s.SetProperty(x => x.SyncedAt, DateTime.UtcNow.AddDays(-2)));
+provider.FailSync = true; beforeWorkers = provider.Sends;
+await Processor(db).Work(default); db.ChangeTracker.Clear();
+Check(provider.Sends == beforeWorkers && (await db.WhatsAppMessages.AsNoTracking().SingleAsync(x => x.RequestKey == refreshDraft.RequestKey)).State == "Waiting", "Temporary refresh failure waits without losing queued work");
+Check((await db.WhatsAppAccounts.AsNoTracking().SingleAsync()).SyncRetryAt > DateTime.UtcNow, "Refresh failure persists bounded retry backoff");
+provider.FailSync = false;
+await db.WhatsAppAccounts.ExecuteUpdateAsync(s => s.SetProperty(x => x.SyncRetryAt, DateTime.UtcNow.AddSeconds(-1)));
+await db.WhatsAppMessages.Where(x => x.RequestKey == refreshDraft.RequestKey).ExecuteUpdateAsync(s => s.SetProperty(x => x.NotBefore, DateTime.UtcNow.AddSeconds(-1)));
+await Processor(db).Work(default); db.ChangeTracker.Clear();
+Check(provider.Sends == beforeWorkers + 1 && (await db.WhatsAppMessages.AsNoTracking().SingleAsync(x => x.RequestKey == refreshDraft.RequestKey)).State == "Accepted", "Managed refresh resumes waiting work exactly once locally");
+await Processor(db).Work(default); db.ChangeTracker.Clear(); Check(provider.Sends == beforeWorkers + 1, "Refresh resume does not duplicate accepted sends");
+await db.WhatsAppAccounts.ExecuteUpdateAsync(s => s.SetProperty(x => x.SyncedAt, DateTime.UtcNow.AddDays(-2)));
+provider.Revoked = true; await Processor(db).Work(default); db.ChangeTracker.Clear();
+Check(!(await db.WhatsAppAccounts.AsNoTracking().SingleAsync()).Enabled, "Revoked provider credentials require explicit owner activation");
 Console.WriteLine($"Feature11: {count} checks passed. Provider is explicit LOCAL TEST TRANSPORT. No Meta calls or real sends.");
 
 if (args.Contains("--serve"))
@@ -148,10 +164,15 @@ if (args.Contains("--serve"))
 
 sealed class TestCloud : IWhatsAppCloud
 {
-    public int Sends; public bool ThrowAfterAccept;
+    public int Sends; public bool ThrowAfterAccept; public bool FailSync; public bool Revoked;
     public Task<string> Send(WhatsAppAccount a, string recipient, WhatsAppMessage m, CancellationToken ct)
     { Sends++; if (ThrowAfterAccept) throw new HttpRequestException("Simulated lost response after acceptance"); return Task.FromResult("wamid.QA_OUT" + Sends); }
-    public Task<string> Sync(WhatsAppAccount a, CancellationToken ct) => Task.FromResult("[{\"name\":\"admission_update\",\"language\":\"en\",\"status\":\"APPROVED\",\"category\":\"UTILITY\",\"components\":[{\"type\":\"BODY\",\"text\":\"Please contact the institute about your enquiry.\"}]}]");
+    public Task<string> Sync(WhatsAppAccount a, CancellationToken ct)
+    {
+        if (Revoked) throw new HttpRequestException("Revoked test credential", null, System.Net.HttpStatusCode.Unauthorized);
+        if (FailSync) throw new HttpRequestException("Temporary test transport failure");
+        return Task.FromResult("[{\"name\":\"admission_update\",\"language\":\"en\",\"status\":\"APPROVED\",\"category\":\"UTILITY\",\"components\":[{\"type\":\"BODY\",\"text\":\"Please contact the institute about your enquiry.\"}]}]");
+    }
 }
 
 sealed class QaAuth(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)

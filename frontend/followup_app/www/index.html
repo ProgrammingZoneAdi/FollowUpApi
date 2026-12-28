@@ -3,24 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#3157d5" />
+    <meta name="theme-color" content="#931e46" />
     <meta
       name="description"
-      content="FollowUp keeps leads, conversations and next actions in one focused workspace."
+      content="AdmitOrbit brings student enquiries, demos, admissions and fees together for your institute."
     />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="FollowUp" />
+    <meta name="apple-mobile-web-app-title" content="AdmitOrbit" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' http: https:;"
     />
-    <title>FollowUp</title>
+    <title>AdmitOrbit</title>
     <link rel="icon" href="assets/icons/app-icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="assets/css/tokens.css" />
     <link rel="stylesheet" href="assets/css/app.css" />
+    <link rel="stylesheet" href="assets/css/today.css" />
+    <link rel="stylesheet" href="assets/css/enquiries.css" />
+    <link rel="stylesheet" href="assets/css/reports.css" />
   </head>
   <body>
     <div id="network-status" class="network-status" role="status" hidden></div>
@@ -31,12 +34,16 @@
     <script src="vendor/jquery/jquery.min.js"></script>
   <script src="assets/js/runtime-config.js"></script>
   <script src="assets/js/config.js"></script>
+  <script src="assets/js/core/dates.js"></script>
     <script src="assets/js/core/html.js"></script>
     <script src="assets/js/core/storage.js"></script>
     <script src="assets/js/core/api-client.js"></script>
+    <script src="assets/js/core/operation-recovery.js"></script>
     <script src="assets/js/core/router.js"></script>
+    <script src="assets/js/core/drafts.js"></script>
     <script src="assets/js/components/toast.js"></script>
     <script src="assets/js/components/ui.js"></script>
+    <script src="assets/js/components/choices.js"></script>
     <script src="assets/js/components/app-shell.js"></script>
     <script src="assets/js/features/auth/auth.service.js"></script>
     <script src="assets/js/features/auth/auth.view.js"></script>

@@ -64,7 +64,7 @@ public sealed class OutcomeReports(AppDbContext db, ICompanyAccessService access
         var demos = await db.DemoBookings.AsNoTracking().Where(x => x.CompanyId == tenant && !x.IsDeleted).ToListAsync(ct);
         var admissions = await db.Admissions.AsNoTracking().Where(x => x.CompanyId == tenant && !x.IsDeleted && x.State == "Confirmed" && x.ConfirmedOn != null).ToListAsync(ct);
         var fees = await db.FeeAccounts.AsNoTracking().Where(x => x.CompanyId == tenant).ToListAsync(ct);
-        var ledger = await db.FeeEntries.AsNoTracking().Where(x => x.CompanyId == tenant && x.Evidence != "Razorpay test").ToListAsync(ct);
+        var ledger = await db.FeeEntries.AsNoTracking().Where(x => x.CompanyId == tenant && x.Mode != "test").ToListAsync(ct);
         var activity = await db.LeadFollowUps.AsNoTracking().Where(x => x.CompanyId == tenant && !x.IsDeleted).ToListAsync(ct);
         var activitiesByLead = activity.ToLookup(x => x.LeadId);
         var admittedLeads = admissions.Where(x => x.ConfirmedOn <= now).Select(x => x.LeadId).ToHashSet();

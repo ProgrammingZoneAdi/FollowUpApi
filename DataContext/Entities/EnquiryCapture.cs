@@ -12,6 +12,7 @@ public sealed class CaptureForm : CompanyBaseEntity
     public string CourseIdsJson { get; set; } = "[]";
     public bool AllowIntake { get; set; } = true;
     public bool AllowEmail { get; set; }
+    public bool AllowWhatsApp { get; set; }
     public bool Active { get; set; }
     public long Version { get; set; } = 1;
     public string AssignmentJson { get; set; } = "[]";
@@ -32,6 +33,10 @@ public sealed class CaptureEvent : CompanyBaseEntity
     public string Campaign { get; set; } = "";
     public string ConsentText { get; set; } = "";
     public bool ContactPermission { get; set; }
+    public bool WhatsAppPermission { get; set; }
+    public string WhatsAppConsentText { get; set; } = "";
+    public string WhatsAppRecipient { get; set; } = "";
+    public string WhatsAppResult { get; set; } = "Not requested";
     public DateTime? ConsentRecordedOn { get; set; }
     public long FormVersion { get; set; }
     public long Version { get; set; } = 1;

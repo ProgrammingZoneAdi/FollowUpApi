@@ -3,19 +3,26 @@
   const F = window.FollowUp, esc = value => F.escapeHtml(value ?? "");
   const base = company => `/api/companies/${encodeURIComponent(company.company_id)}`;
   function create(root, company) {
-    root.html(`<section class="applicant-match-box"><h4>Who is this enquiry for?</h4>
-      <p>A shared phone is not proof that two students are the same person. Only enquiries you may access are shown.</p>
-      <button class="button button-secondary check-applicants" type="button">Check phone for possible matches</button>
-      <p class="match-state" role="status">Enter a phone number and check before saving. Default region is supplied by your institute's server.</p>
+    root.html(`<section class="applicant-match-box"><div class="match-check">
+        <button class="button button-secondary check-applicants" type="button">Check phone</button>
+        <p class="match-state" role="status">Check for existing students before saving. Siblings can share a parent’s number.</p>
+      </div>
       <div class="match-results"></div>
-      <div class="form-grid"><label class="form-group"><span class="form-label">Applicant decision</span><select class="field" name="applicant_decision"><option value="New">New applicant</option><option value="SameApplicant">Same applicant, new enquiry</option><option value="DifferentApplicant">Different applicant sharing this number</option><option value="Review">Create separately and flag duplicate review</option></select></label>
+      <div class="form-grid"><label class="form-group"><span class="form-label">Applicant decision</span><select class="field" name="applicant_decision"><option value="New">New applicant</option><option value="SameApplicant">Existing student · new enquiry</option><option value="DifferentApplicant">New student sharing this number</option><option value="Review">Needs review · keep separate</option></select></label>
       <label class="form-group"><span class="form-label">Phone belongs to</span><select class="field" name="contact_relationship"><option>Self</option><option>Parent</option><option>Guardian</option></select></label>
-      <label class="form-group"><span class="form-label">Existing applicant (same-applicant action only)</span><select class="field existing-applicant"><option value="">Check phone first</option></select></label></div></section>`);
+      <label class="form-group is-wide existing-choice" hidden><span class="form-label">Existing applicant</span><select class="field existing-applicant"><option value="">Check phone first</option></select></label></div></section>`);
     const form = root.closest("form"), phone = form.find('[name="mobile"]'), state = root.find(".match-state"), results = root.find(".match-results"), select = root.find(".existing-applicant");
+    const decisionField = root.find('[name="applicant_decision"]');
+    function showExisting() {
+      root.find(".existing-choice").prop("hidden", decisionField.val() !== "SameApplicant");
+    }
+    decisionField.on("change", showExisting);
     let sequence = 0, checked = "", matches = [], valid = false;
-    function invalidate() { sequence++; checked = ""; valid = false; matches = []; select.empty().append($("<option>").val("").text("Check phone first")); results.empty(); state.text("Phone changed. Check possible matches again before saving."); }
+    function invalidate() { showExisting(); sequence++; checked = ""; valid = false; matches = []; select.empty().append($("<option>").val("").text("Check phone first")); results.empty(); state.text("Phone changed. Check possible matches again before saving."); }
     phone.on("input", invalidate);
     root.find(".check-applicants").on("click", async function () {
+      showExisting();
+      if (!phone.val().trim()) { state.text("Enter a mobile number first."); phone[0].focus(); return; }
       const raw = phone.val(), seq = ++sequence; checked = ""; valid = false;
       $(this).prop("disabled", true); state.text("Checking permitted enquiries…");
       try {
@@ -40,13 +47,13 @@
         return { applicant_decision: decision, contact_relationship: root.find('[name="contact_relationship"]').val(),
           applicant_id: decision === "SameApplicant" ? selected.applicant_id : null,
           applicant_version: decision === "SameApplicant" ? selected.applicant_version : null };
-      }, reset: invalidate
+      }, reset() { invalidate(); state.text("Check for existing students before saving."); }
     };
   }
 
   function detail(root, company, leadId, refresh) {
     let busy = false;
-    root.html('<section class="applicant-match-box"><h4>Applicant & shared contact</h4><p class="applicant-state" role="status">Loading applicant…</p><button class="button button-secondary applicant-retry" type="button" hidden>Retry applicant</button><div class="applicant-body"></div></section>');
+    root.html('<section class="applicant-match-box applicant-profile"><h3>Applicant & contact</h3><p class="applicant-state" role="status">Loading applicant…</p><button class="button button-secondary applicant-retry" type="button" hidden>Retry applicant</button><div class="applicant-body"></div></section>');
     const state = root.find(".applicant-state"), body = root.find(".applicant-body"), retry = root.find(".applicant-retry");
     async function load() {
       retry.prop("hidden", true); state.text("Loading applicant…"); body.empty();
@@ -55,11 +62,53 @@
         if (!root[0].isConnected) return;
         if (data.setup_required) { state.text(data.message); return; }
         const a = data.applicant, c = data.contact;
-        state.text(a.needs_review || !c.canonical ? "Needs identity/contact review — no automatic merge has been performed." : "Applicant identity is separate from this course enquiry.");
-        body.html(`<dl class="form-grid"><div><dt class="form-label">Applicant</dt><dd>${esc(a.name)}</dd></div><div><dt class="form-label">Current contact</dt><dd>${esc(c.canonical || c.current_raw)} · ${esc(c.relationship)}</dd></div><div><dt class="form-label">Original input</dt><dd>${esc(c.raw)} (${esc(c.default_region)})</dd></div></dl>
-          <h4>Related enquiries you can access</h4><ul class="related-enquiries">${data.related_enquiries.map(item => `<li><a href="#/leads/${encodeURIComponent(item.lead_id)}">${esc(item.enquiry_name)} · ${esc(item.course_name || "No course")} · ${esc(item.status)}</a></li>`).join("")}</ul>
-          ${data.more_permitted_results ? "<p>Showing the first 100 permitted enquiries.</p>" : ""}
-          ${data.can_edit_contact ? `<details><summary>Edit shared contact</summary><form class="login-form shared-contact-form"><p>This changes the contact for ${esc(c.affected_applicants)} linked applicant records and every enquiry using this contact. Historical raw inputs are retained.</p><label class="form-group"><span class="form-label">New phone</span><input class="field" name="phone" type="tel" maxlength="80" value="${esc(c.canonical || c.current_raw)}" required /></label><label class="form-group"><span class="form-label">Reason</span><input class="field" name="reason" maxlength="500" required /></label><label class="checkbox-row"><input name="confirm" type="checkbox" required /> I confirm this shared scope is correct.</label><button class="button button-primary" type="submit">Update shared contact</button></form></details><details><summary>Review applicant identity</summary><p>Keep siblings separate. Merge only after independently confirming these records belong to the same person.</p><form class="login-form identity-review-form"><label class="form-group"><span class="form-label">Review reason</span><input class="field" name="reason" maxlength="500" required /></label><button class="button button-secondary" type="submit">Reviewed — keep applicant separate</button></form>${data.can_merge ? '<button class="button button-secondary merge-load" type="button">Find permitted merge candidates</button><div class="merge-candidates"></div>' : ""}</details>` : ""}
+        state.text(a.needs_review || !c.canonical ? "Review identity or phone. No records were merged." : "");
+        const related = data.related_enquiries.map(item => {
+          const current = item.lead_id === leadId;
+          return `<li><a href="#/leads/${encodeURIComponent(item.lead_id)}"${current ? ' aria-current="page"' : ""}>
+            <strong>${esc(item.course_name || "No course")}</strong>
+            <span>${esc(item.enquiry_name)}</span>
+            <span class="related-stage">${F.ui.badge(item.status)}${current ? '<small>Current</small>' : ""}</span>
+            ${F.ui.icon("next")}
+          </a></li>`;
+        });
+        body.html(`<div class="applicant-id">${F.ui.avatar(a.name)}
+            <div><strong>${esc(a.name)}</strong><small>Applicant</small></div>
+          </div>
+          <div class="contact-number">
+            <span class="contact-label">Current phone</span><span class="contact-relation">${esc(c.relationship)}</span>
+            <strong>${F.ui.icon("phone")}${esc(c.canonical || c.current_raw)}</strong>
+          </div>
+          <details class="original-number"><summary>Original entry ${F.ui.icon("down")}</summary>
+            <p>${esc(c.raw)} · ${esc(c.default_region)}</p>
+          </details>
+          <section class="related-group">
+            <h4>Related enquiries <span>${related.length}${data.more_permitted_results ? "+" : ""}</span></h4>
+            ${related.length ? `<ul class="related-enquiries" aria-label="Enquiries you can access">${related.join("")}</ul>` : "<p>No related enquiries in your view.</p>"}
+            ${data.more_permitted_results ? "<p>Showing the first 100 permitted enquiries.</p>" : ""}
+          </section>
+          ${data.can_edit_contact ? `<details>
+            <summary>Edit shared contact ${F.ui.icon("down")}</summary>
+            <form class="login-form shared-contact-form">
+              <p>Updates ${esc(c.affected_applicants)} linked applicant(s) and all their enquiries using this number. Original entries are kept.</p>
+              <label class="form-group"><span class="form-label">New phone</span>
+                <input class="field" name="phone" type="tel" maxlength="80" value="${esc(c.canonical || c.current_raw)}" required /></label>
+              <label class="form-group"><span class="form-label">Reason</span>
+                <input class="field" name="reason" maxlength="500" required /></label>
+              <label class="checkbox-row"><input name="confirm" type="checkbox" required /> I confirm this shared change.</label>
+              <button class="button button-primary" type="submit">Update shared contact</button>
+            </form>
+          </details>
+          <details>
+            <summary>Review applicant identity ${F.ui.icon("down")}</summary>
+            <p>Keep siblings separate. Merge only if you’ve independently verified they are the same person.</p>
+            <form class="login-form identity-review-form">
+              <label class="form-group"><span class="form-label">Review reason</span>
+                <input class="field" name="reason" maxlength="500" required /></label>
+              <button class="button button-secondary" type="submit">Reviewed — keep separate</button>
+            </form>
+            ${data.can_merge ? '<button class="button button-secondary merge-load" type="button">Find merge candidates</button><div class="merge-candidates"></div>' : ""}
+          </details>` : ""}
           <p class="applicant-error" role="alert" hidden></p>`);
         async function write(action) {
           if (busy) return; busy = true;

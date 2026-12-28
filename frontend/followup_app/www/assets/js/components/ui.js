@@ -3,7 +3,20 @@
   const F = window.FollowUp;
   // A single bundled outline icon family; names and paths are application-owned.
   const paths = {
-    payments: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+    panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+    next: '<path d="m9 6 6 6-6 6"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    institute: '<path d="M2 9h20L12 3ZM5 12v6m5-6v6m4-6v6m5-6v6M3 21h18"/>',
+    logout: '<path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5m-1-9h12m-5-5 5 5-5 5"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+    check: '<path d="m4 12 5 5L20 6"/>',
+    arrow: '<path d="M4 12h16m-7-7 7 7-7 7"/>',
+    refresh: '<path d="M20 11a8 8 0 1 0-1 5m1-12v7h-7"/>',
+    inbox: '<path d="M21 11a9 9 0 0 1-13 8l-5 2 1-5a9 9 0 1 1 17-5ZM8 10h8m-8 4h5"/>',
+    flow: '<rect x="3" y="3" width="7" height="6" rx="1"/><rect x="14" y="15" width="7" height="6" rx="1"/><path d="M6 9v9h8M10 6h8v5"/>',
+    agenda: '<path d="M12 3a9 9 0 1 1-9 9 9 9 0 0 1 9-9Zm0 4v5l4 2"/>',
+    payments: '<path d="M5 3h14v18l-4-2-3 2-3-2-4 2ZM9 7h6m-6 4h6m-6 4h3"/>',
     bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
     phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7A2 2 0 0 1 22 16.9Z"/>',
     today: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18m-14 5h4"/>',
@@ -22,10 +35,18 @@
   function icon(name) {
     return '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || paths.enquiries) + '</svg>';
   }
+  function avatar(name) {
+    const value = String(name || "").trim();
+    if (!value) return "";
+    const initials = value.split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join("").toUpperCase();
+    const tone = Array.from(value).reduce((n, c) => (n + c.codePointAt(0)) % 4, 0);
+    return '<span class="person-avatar tone-' + tone + '" aria-hidden="true">' + F.escapeHtml(initials) + '</span>';
+  }
   function badge(status) {
     const key = String(status || '').toLowerCase();
-    const allowed = ['new', 'contacted', 'follow-up', 'qualified', 'won', 'lost'];
-    return '<span class="badge badge-' + (allowed.includes(key) ? key : 'new') + '">' + F.escapeHtml(status || 'Unknown') + '</span>';
+    const allowed = ['new', 'contacted', 'follow-up', 'qualified', 'won', 'lost', 'booked',
+      'attended', 'no-show', 'cancelled', 'active', 'inactive', 'completed', 'pending'];
+    return '<span class="badge badge-' + (allowed.includes(key) ? key : 'neutral') + '">' + F.escapeHtml(status || 'Unknown') + '</span>';
   }
   function empty(title, description) {
     return '<div class="state-panel">' + icon('search') + '<h3>' + F.escapeHtml(title) + '</h3><p>' + F.escapeHtml(description) + '</p></div>';
@@ -44,5 +65,5 @@
     memory.set(key, value);
     try { window.sessionStorage.setItem('followup.list.' + key, JSON.stringify(value)); } catch { /* Still usable when browser storage is unavailable. */ }
   }
-  F.ui = { icon, badge, empty, skeleton, timelineItem, readContext, saveContext };
+  F.ui = { icon, avatar, badge, empty, skeleton, timelineItem, readContext, saveContext };
 })(window);

@@ -1,14 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { releaseOrigin } from './release-origin.mjs';
 
 // Never build a deployable artifact with an implicit development endpoint.
-const apiBaseUrl = process.env.FOLLOWUP_API_URL;
-let url;
-try { url = new URL(apiBaseUrl); } catch { throw new Error("Set FOLLOWUP_API_URL to the production HTTPS API origin."); }
-if (url.protocol !== "https:" || /^(localhost|127\.|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(url.hostname)
-    || url.username || url.password || url.pathname !== "/" || url.search || url.hash)
-  throw new Error("FOLLOWUP_API_URL must be a public HTTPS origin, without credentials, path, query or fragment.");
+const validationOnly=process.env.FOLLOWUP_BUILD_VALIDATION==='1';
+const url=releaseOrigin(process.env.FOLLOWUP_API_URL, validationOnly);
 const destination = path.resolve("dist");
 if (!fs.existsSync('capacitor.config.json') || path.dirname(destination) !== process.cwd() || path.basename(destination) !== 'dist')
   throw new Error('Run this build only from the Capacitor project root.');
@@ -20,7 +17,7 @@ fs.cpSync("www", destination, { recursive: true });
 const indexPath = path.join(destination, 'index.html');
 fs.writeFileSync(indexPath, fs.readFileSync(indexPath, 'utf8').replace("connect-src 'self' http: https:;", `connect-src 'self' ${url.origin};`));
 fs.writeFileSync(path.join(destination, "assets/js/runtime-config.js"),
-  "window.FollowUpRuntime = " + JSON.stringify({ environment: "production", apiBaseUrl: url.origin }) + ";\n");
+  "window.FollowUpRuntime = " + JSON.stringify({ environment: "production", apiBaseUrl: url.origin, validationOnly }) + ";\n");
 const manifest = [];
 function scan(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -38,5 +35,5 @@ function scan(dir) {
   }
 }
 scan(destination);
-fs.writeFileSync(path.join(destination, 'release-manifest.json'), JSON.stringify({ generatedAt: new Date().toISOString(), apiOrigin: url.origin, offlineWrites: false, files: manifest }, null, 2));
-console.log(`Production-shaped web artifact built: ${manifest.length} assets. API origin must be operator-verified; no deployment performed.`);
+fs.writeFileSync(path.join(destination, 'release-manifest.json'), JSON.stringify({ generatedAt: new Date().toISOString(), apiOrigin: url.origin, deployable: !validationOnly, validationOnly, offlineWrites: false, files: manifest }, null, 2));
+console.log(`${validationOnly?'NON-DEPLOYABLE VALIDATION':'Release'} artifact built: ${manifest.length} assets. API origin must be operator-verified; no deployment performed.`);

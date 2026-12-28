@@ -2,6 +2,8 @@
   "use strict";
 
   const routes = {};
+  let renderedHash="", generation=0;
+  const context=new Map();
 
   function normalize(hash) {
     const path = (hash || "#/dashboard").replace(/^#/, "");
@@ -12,7 +14,12 @@
     return normalize(window.location.hash).split("?")[0];
   }
 
-  function render() {
+  async function render() {
+    const request=++generation, next=window.location.hash;
+    if(renderedHash && window.FollowUp.drafts && !await window.FollowUp.drafts.confirmLeave()){
+      window.history.replaceState(null,"",renderedHash);return;
+    }
+    if(request!==generation)return;
     const path = currentPath();
     const route = routes[path] || (/^\/leads\/[0-9a-f-]{36}$/i.test(path) ? routes["/leads/:id"] : null) || routes["/not-found"];
 
@@ -23,7 +30,19 @@
       return;
     }
 
-    route.render(path);
+    if(route.requiresAuth!==false && window.FollowUp.storage.refreshMemberships){
+      try { await window.FollowUp.storage.refreshMemberships(); }
+      catch(error){
+        if(request!==generation)return;
+        document.querySelectorAll("dialog").forEach(d=>{d.close();d.remove();});
+        $("#app").empty().append($("<main class='panel panel-body'><h1>Access needs review</h1></main>").append($("<p role='alert'></p>").text(error.message)).append($("<button class='button button-primary'>Retry access check</button>").on("click",render)).append($("<a href='#/login'>Sign in again</a>")));return;
+      }
+    }
+    if(request!==generation)return;
+    if(renderedHash)context.set(renderedHash,{scroll:window.scrollY,focus:document.activeElement?.id});
+    document.querySelectorAll("dialog").forEach(d=>{d.close();d.remove();});
+    renderedHash=next; route.render(path);
+    const previous=context.get(next);if(previous)window.setTimeout(()=>{if(renderedHash!==next)return;window.scrollTo(0,previous.scroll);if(previous.focus)document.getElementById(previous.focus)?.focus({preventScroll:true});},200);
   }
 
   function navigate(path) {

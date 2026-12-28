@@ -9,9 +9,11 @@ assert.equal(amount('1000'), 100000);
 assert.equal(amount('0.01'), 1);
 assert.equal(amount('250.55'), 25055);
 for (const value of ['-1', '1e3', '250.555', 'Infinity', '', '1,000', '=1+1']) assert.throws(() => amount(value));
-assert.match(source, /input change/);
+assert.match(source, /F\.operations\.send\(tenant,"manual",leadId,/);
+assert.doesNotMatch(source, /on\("input change"/); // submitted payload must not mutate under its original key
 assert.match(source, /Sandbox only/);
-assert.match(source, /not a live collection/);
+assert.match(source, /TEST link: simulated collections only/);
+assert.match(source, /d\.mode==='live'/);
 assert.match(source, /aria-labelledby/);
 assert.match(source, /isConnected/);
 assert.equal(typeof context.window.FollowUp.finance.workspace, 'function');

@@ -62,6 +62,17 @@
     $(window).on("online offline", connectionState);
     connectionState();
     if (FollowUp.config.configurationError) {
+      // Runtime configuration deliberately stays network-only. A cached shell
+      // cannot choose an API or restore private data on an offline cold start.
+      if (navigator.onLine === false && !window.FollowUpRuntime) {
+        $("#app").html(`<main class="login-form-side"><section class="login-card">
+          <h1>Connection required</h1>
+          <p>Reconnect to load your institute and continue. No changes can be saved offline.</p>
+          <button class="button button-primary" id="retry-startup">Retry connection</button>
+        </section></main>`);
+        $("#retry-startup").on("click", () => window.location.reload());
+        return;
+      }
       $("#app").html('<main class="panel panel-body" role="alert"><h1>Setup required</h1><p>' + FollowUp.escapeHtml(FollowUp.config.configurationError) + '</p></main>');
       return;
     }

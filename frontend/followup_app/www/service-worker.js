@@ -1,4 +1,4 @@
-const CACHE_NAME = "followup-shell-v55";
+const CACHE_NAME = "followup-shell-v74";
 // Push contains only a short-lived opaque receipt. Resolve current eligibility
 // immediately before display; never display stale cached student information.
 self.addEventListener("push", event => {
@@ -31,16 +31,25 @@ const APP_SHELL = [
   "./index.html",
   "./manifest.webmanifest",
   "./assets/icons/app-icon.svg",
+  "./assets/fonts/files/inter-latin-wght-normal-B-_oQOMI.woff2",
   "./assets/css/tokens.css",
   "./assets/css/app.css",
+  "./assets/icons/campus.svg",
+  "./assets/css/today.css",
+  "./assets/css/enquiries.css",
+  "./assets/css/reports.css",
   "./vendor/jquery/jquery.min.js",
   "./assets/js/config.js",
+  "./assets/js/core/dates.js",
   "./assets/js/core/html.js",
   "./assets/js/core/storage.js",
   "./assets/js/core/api-client.js",
+  "./assets/js/core/operation-recovery.js",
   "./assets/js/core/router.js",
+  "./assets/js/core/drafts.js",
   "./assets/js/components/toast.js",
   "./assets/js/components/ui.js",
+  "./assets/js/components/choices.js",
   "./assets/js/components/app-shell.js",
   "./assets/js/features/auth/auth.service.js",
   "./assets/js/features/auth/auth.view.js",
@@ -52,6 +61,9 @@ const APP_SHELL = [
   "./assets/js/features/company/company-details.js",
   "./assets/js/features/company/company-editor.js",
   "./assets/js/features/dashboard/dashboard.view.js",
+  "./assets/js/features/dashboard/outcomes.js",
+  "./assets/js/features/leads/automations.js",
+  "./assets/js/features/company/setup.js",
   "./assets/js/features/shared/feature-pages.js",
   "./assets/js/features/team/team.service.js",
   "./assets/js/features/team/team-list.js",
@@ -85,7 +97,7 @@ const APP_SHELL = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL.map(path => new Request(path,{cache:"reload"})))));
   self.skipWaiting();
 });
 
@@ -109,7 +121,7 @@ self.addEventListener("fetch", (event) => {
   if (event.request.mode !== "navigate" && !shellUrls.includes(requestUrl.href)) return;
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: "no-cache" })
       .then((response) => {
         if (response.ok && response.type !== "opaque") {
           const copy = response.clone();

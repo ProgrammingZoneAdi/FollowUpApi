@@ -11,6 +11,10 @@ public class WhatsAppAccount : CompanyBaseEntity
     public string TestRecipients { get; set; } = "";
     public int DailyLimit { get; set; } = 25;
     public DateTime? SyncedAt { get; set; }
+    public Guid? SyncLease { get; set; }
+    public DateTime? SyncLeaseUntil { get; set; }
+    public DateTime? SyncRetryAt { get; set; }
+    public int SyncAttempts { get; set; }
     public string Health { get; set; } = "Setup required";
     public string TemplatesJson { get; set; } = "[]";
     public long Version { get; set; } = 1;
@@ -47,6 +51,7 @@ public class WhatsAppMessage : CompanyBaseEntity
     public string Direction { get; set; } = "Incoming";
     public string Kind { get; set; } = "Text";
     public string Body { get; set; } = "";
+    public string ComponentsJson { get; set; } = "[]";
     public string Purpose { get; set; } = "Service";
     public string Template { get; set; } = "";
     public string Language { get; set; } = "";

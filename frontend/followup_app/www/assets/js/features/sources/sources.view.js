@@ -7,15 +7,14 @@
     if (!company) {
       FollowUp.shell.render({
         title: "Lead sources",
-        content: `<section class="panel panel-body"><h2>Lead sources</h2><p>No active company is available. Contact your company administrator.</p></section>`
+        content: `<section class="panel panel-body"><h2>Lead sources</h2><p>No active institute is available. Contact your institute administrator.</p></section>`
       });
       return;
     }
     FollowUp.shell.render({
       title: "Lead sources",
       subtitle: `Lead sources for ${company.company_name}`,
-      content: `<div id="source-list"></div><section class="panel" ${FollowUp.sources.canManage(company) ? "" : "hidden"}>
-        <div class="panel-header"><div><h3>Create lead source</h3><p>Record where your enquiries come from.</p></div></div>
+      content: `<div id="source-list"></div><details class="panel manage-entry" ${FollowUp.sources.canManage(company) ? "" : "hidden"}><summary>Create lead source</summary><p>Record where your enquiries come from.</p>
         <div class="panel-body">
           <form class="login-form" id="create-source-form">
             <label class="form-group"><span class="form-label">Source name</span>
@@ -24,7 +23,7 @@
             <p class="source-success" role="status" hidden></p>
             <button class="button button-primary" type="submit">Create source</button>
           </form>
-        </div></section>`
+        </div></details>`
     });
     const refreshList = FollowUp.sourceList.mount($("#source-list"), company);
     if (!FollowUp.sources.canManage(company)) return;

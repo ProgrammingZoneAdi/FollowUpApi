@@ -26,6 +26,7 @@ public class DemoBooking : CompanyBaseEntity
 
 public class Admission : CompanyBaseEntity
 {
+    public Guid? OriginalApplicantId { get; set; }
     public Guid LeadId { get; set; }
     public Guid ApplicantId { get; set; }
     public Guid CourseId { get; set; }

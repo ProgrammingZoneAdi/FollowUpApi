@@ -31,7 +31,7 @@ public sealed class ReminderEngine(AppDbContext db, ICompanyAccessService access
         {
             var fee = await db.FeeAccounts.AsNoTracking().SingleOrDefaultAsync(x => x.CompanyId == tenant && x.Id == id, ct);
             if (fee == null) return null;
-            var entries = await db.FeeEntries.AsNoTracking().Where(x => x.CompanyId == tenant && x.FeeAccountId == id && x.Evidence != "Razorpay test").ToListAsync(ct);
+            var entries = await db.FeeEntries.AsNoTracking().Where(x => x.CompanyId == tenant && x.FeeAccountId == id && x.Mode != "test").ToListAsync(ct);
             if (Finance.FinanceManager.Totals(fee, entries).Outstanding <= 0) return null;
             return (fee.LeadId, null, fee.DueAt ?? fee.CreatedOn, fee.Version);
         }

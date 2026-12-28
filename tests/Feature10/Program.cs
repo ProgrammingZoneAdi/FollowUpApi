@@ -75,6 +75,7 @@ await Manager(db).Link(tenant.Id,owner.Id,lead.Id,new(Guid.NewGuid(),account.Ver
 await Processor(db).LinkOne(default);
 var link=await db.FeeLinks.AsNoTracking().SingleAsync();
 Check(link.State=="Ready" && mock.Creates==1,"Durable link queued then dispatched outside business transaction");
+Check(link.OrderId == "" && link.Url == "https://rzp.io/i/QA", "F05 fresh CREATE without order_id yields usable verified link, not a receipt");
 mock.Payments["pay_one"]=100000;mock.Payments["pay_two"]=200000;mock.Payments["pay_refund_first"]=150000;
 byte[] Event(string kind,string payment,string? refund=null,long? amount=null,string currency="INR")=>JsonSerializer.SerializeToUtf8Bytes(new{account_id="acc_QA",@event=kind,payload=new{payment=new{entity=new{id=payment,amount=amount??mock.Payments.GetValueOrDefault(payment),currency,order_id="order_QA"}},refund=new{entity=new{id=refund,payment_id=payment}},payment_link=new{entity=new{id="plink_QA"}}}});
 async Task Receive(byte[] bytes,string id){var signature=Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(settings.Get(tenant.Id).WebhookSecret),bytes));await using var d=new AppDbContext(options);await Processor(d).Receive(bytes,signature,id,default);}
@@ -147,6 +148,26 @@ var hidden=JsonSerializer.SerializeToElement(await Manager(db).Workspace(tenant.
 Check(hidden.GetProperty("total").GetInt32()==0,"Payments workspace hides reassigned enquiries from counsellor");
 var empty=JsonSerializer.SerializeToElement(await Manager(db).Workspace(tenant.Id,owner.Id,"no match","all",1,default));
 Check(empty.GetProperty("total").GetInt32()==0,"Payments workspace filtered empty state uses real data");
+var livePrefix = $"Payments:Merchants:{tenant.Id}";
+foreach (var field in new[] { "AccountId", "KeyId", "KeySecret", "WebhookSecret" }) config[livePrefix + ":Modes:test:" + field] = config[livePrefix + ":" + field];
+config[livePrefix + ":Modes:live:AccountId"]="acc_QA";
+config[livePrefix + ":Modes:live:KeyId"]="rzp_live_QA";
+config[livePrefix + ":Modes:live:KeySecret"]="EXPLICIT_LIVE_FIXTURE_NOT_REAL";
+config[livePrefix + ":Modes:live:WebhookSecret"]="EXPLICIT_LIVE_FIXTURE_WEBHOOK";
+config[livePrefix + ":Mode"]="live";
+await Denied(()=>Task.Run(()=>settings.Get(tenant.Id)),409,"Live activation remains blocked without evidence gates");
+config[livePrefix + ":LiveEnabled"]="true"; config[livePrefix + ":SandboxVerified"]="true"; config[livePrefix + ":LiveWebhookVerified"]="true"; config[livePrefix + ":VerificationReference"]="ISOLATED FIXTURE ONLY";
+Check(settings.Get(tenant.Id).Mode=="live" && settings.Get(tenant.Id,"test",false).Mode=="test","Explicit activation preserves historical test credential routing");
+var signedBody=Encoding.UTF8.GetBytes("{\"account_id\":\"acc_QA\"}");
+var liveSignature=Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes("EXPLICIT_LIVE_FIXTURE_WEBHOOK"),signedBody));
+Check(settings.Resolve("acc_QA",signedBody,liveSignature).Mode=="live","Webhook mode selected by distinct verified secret, not client mode");
+var oldReceipt=await db.FeeEntries.AsNoTracking().FirstAsync(x=>x.Mode=="test");
+try { await db.FeeEntries.Where(x=>x.Id==oldReceipt.Id).ExecuteUpdateAsync(s=>s.SetProperty(x=>x.Mode,"live")); throw new Exception("Mode relabel accepted"); }
+catch(PostgresException ex) when(ex.SqlState=="P0001") { Check(true,"Database rejects relabelling a test receipt as live"); }
+var priorReal = FinanceManager.Totals(account,await db.FeeEntries.AsNoTracking().Where(x=>x.Mode!="test").ToListAsync()).Net;
+db.Add(new FeeEntry{CompanyId=tenant.Id,FeeAccountId=account.Id,Mode="live",Merchant="acc_QA",Evidence="Razorpay live",Kind="Receipt",AmountPaise=12345,UniqueKey="isolated-live-mode-arithmetic",OccurredAt=DateTime.UtcNow});await db.SaveChangesAsync();db.ChangeTracker.Clear();
+Check(FinanceManager.Totals(account,await db.FeeEntries.AsNoTracking().Where(x=>x.Mode!="test").ToListAsync()).Net==priorReal+12345,"Manual plus live-mode fixture collections exclude all test money");
+config[livePrefix + ":Mode"]="test";
 config["urls"]="http://127.0.0.1:0";
 var b=WebApplication.CreateBuilder();b.Logging.ClearProviders();b.Services.AddSingleton<IConfiguration>(config);
 b.Services.AddDbContext<AppDbContext>(o=>o.UseNpgsql(cs.ConnectionString));b.Services.AddScoped<ICompanyAccessService,CompanyAccessService>();b.Services.AddSingleton(settings);b.Services.AddSingleton<IRazorpayAdapter>(mock);b.Services.AddScoped<FinanceManager>();b.Services.AddScoped<PaymentProcessor>();
@@ -172,7 +193,7 @@ sealed class TestProvider : IRazorpayAdapter
  public int Creates;public bool Authorized;public Dictionary<string,long> Payments=new();private FeeLink? link;
  private static JsonElement Json(object o)=>JsonSerializer.SerializeToElement(o);
  private JsonElement Link()=>Json(new{id="plink_QA",order_id="order_QA",reference_id=link!.Id.ToString("N"),amount=link.AmountPaise,currency="INR",short_url="https://rzp.io/i/QA",status="created",payments=Array.Empty<object>()});
- public Task<JsonElement>Create(Merchant m,FeeLink l,CancellationToken ct){Creates++;link=l;return Task.FromResult(Link());}
+ public Task<JsonElement>Create(Merchant m,FeeLink l,CancellationToken ct){Creates++;link=l;return Task.FromResult(Json(new{id="plink_QA",reference_id=l.Id.ToString("N"),amount=l.AmountPaise,currency="INR",short_url="https://rzp.io/i/QA",status="created",payments=(object?)null}));}
  public Task<JsonElement?>Find(Merchant m,string reference,CancellationToken ct)=>Task.FromResult<JsonElement?>(Link());
  public Task<JsonElement>Get(Merchant m,string kind,string id,CancellationToken ct)=>Task.FromResult(kind switch{
   "payment_links"=>Link(),

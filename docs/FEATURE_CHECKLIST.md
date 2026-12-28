@@ -1,5 +1,9 @@
 # Roadmap implementation and verification checklist
 
+## Functionality repair follow-up (2026-12-13)
+
+F01–F11 implementation, migrations, per-batch local evidence and remaining verification gates are tracked in [FUNCTIONALITY_REPAIRS.md](FUNCTIONALITY_REPAIRS.md). The table below is earlier roadmap evidence; do not interpret its counts as a fresh full-suite rerun. Repair implementation and scoped tests do not change the **NOT release-cleared** decision. Live provider, physical-device and full browser matrix verification remain separate.
+
 Updated 2026-12-13. Implemented is not synonymous with production verified. Existing per-feature reports remain the detailed historical evidence. Test counts below describe the latest recorded local runs, not browser or device coverage. No production deployment has been performed.
 
 | Feature | Implemented scope | Tested locally | Live verified |

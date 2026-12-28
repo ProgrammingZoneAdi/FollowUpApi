@@ -19,7 +19,7 @@ public static class FinanceModel
         b.Entity<FeeLink>().HasIndex(x => new { x.CompanyId, x.RequestKey }).IsUnique();
         b.Entity<FeeLink>().HasIndex(x => new { x.Merchant, x.Mode, x.ProviderId }).IsUnique().HasFilter("\"ProviderId\" <> ''");
         b.Entity<FeeLink>().HasOne<FeeAccount>().WithMany().HasForeignKey(x => new { x.CompanyId, x.FeeAccountId }).HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
-        b.Entity<PaymentInbox>().HasIndex(x => new { x.Merchant, x.EventId }).IsUnique();
+        b.Entity<PaymentInbox>().HasIndex(x => new { x.Merchant, x.Mode, x.EventId }).IsUnique();
         b.Entity<PaymentInbox>().HasIndex(x => new { x.State, x.NextAttempt });
     }
 }

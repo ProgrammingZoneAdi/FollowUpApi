@@ -23,7 +23,7 @@ public static class FinanceEndpoints
         g.MapGet("/health",(Guid tenant,ClaimsPrincipal u,AppDbContext db,ICompanyAccessService access,MerchantSettings settings,CancellationToken ct)=>Run(async()=>{
             FinanceManager.Require(await access.HasCapabilityAsync(tenant,Actor(u),"integrations.manage",ct),"Owner access required.",403);
             var ready=false;var setup="Configure server-side Payments:Merchants:<companyId>: AccountId, KeyId, KeySecret, WebhookSecret and Mode=test.";
-            try{settings.Get(tenant);ready=true;setup="Test credentials configured; sandbox delivery has not been verified by this application.";}catch(WorkspaceException){}
+            try{var merchant=settings.Get(tenant);ready=true;setup=merchant.Mode + " credentials configured; live activation requires operator evidence gates. Delivery is verified only per reconciled event.";}catch(WorkspaceException ex){setup=ex.Message;}
             return new {ready,setup,webhook="/api/payments/razorpay/webhook",events=await db.PaymentInbox.Where(x=>x.CompanyId==tenant).OrderByDescending(x=>x.CreatedOn).Take(100).Select(x=>new{x.Id,x.State,x.Result,x.Attempts,x.CreatedOn}).ToListAsync(ct)};
         }));
         g.MapPost("/events/{id:guid}/retry",(Guid tenant,Guid id,ClaimsPrincipal u,AppDbContext db,ICompanyAccessService access,FinanceManager m,CancellationToken ct)=>Run(async()=>{

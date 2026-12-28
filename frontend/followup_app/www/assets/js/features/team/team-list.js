@@ -13,17 +13,17 @@
         ? `<select class="field team-role" aria-label="New role for member ${index + 1}">${["Admin", "Counsellor", "Staff"].map((role) => `<option${role.toLowerCase() === String(user.role).toLowerCase() ? " selected" : ""}>${role}</option>`).join("")}</select>
           <button class="button button-secondary team-save-role" data-index="${index}" type="button">Save role</button>`
         : "—";
-      return `<tr><td>${escape(user.name)}${user.is_primary_owner ? " <small>(Primary owner)</small>" : ""}</td>
-        <td>${escape(user.email)}</td><td>${escape(user.mobile)}</td><td>${escape(user.role)}</td>
-        <td>${escape(user.status)}</td><td>${Number.isNaN(joined.getTime()) ? "—" : escape(joined.toLocaleDateString("en-IN"))}</td><td>${roleControl}</td><td>${deactivateControl}</td></tr>`;
+      return `<tr><td data-label="Name"><span class="directory-entry">${FollowUp.ui.avatar(user.name)}${escape(user.name)}</span>${user.is_primary_owner ? "<small class=\"owner-note\">Primary owner</small>" : ""}</td>
+        <td data-label="Email">${escape(user.email)}</td><td data-label="Mobile">${escape(user.mobile)}</td><td data-label="Role">${escape(user.role)}</td>
+        <td data-label="Status">${FollowUp.ui.badge(user.status)}</td><td data-label="Joined">${Number.isNaN(joined.getTime()) ? "—" : escape(FollowUp.dates.day(joined))}</td><td data-label="Change role">${roleControl}</td><td data-label="Membership">${deactivateControl}</td></tr>`;
     }).join("");
   }
 
   function mount(root, company) {
     root.html(`<section class="panel">
-      <div class="panel-header"><h3>Company members</h3></div>
+      <div class="panel-header"><h3>Team members</h3></div>
       <div class="panel-body">
-        <form class="toolbar" id="team-filters">
+        <form class="admin-search toolbar" id="team-filters">
           <label class="form-group"><span class="form-label">Search name, email or mobile</span>
             <input class="field" name="search" maxlength="100" type="search" /></label>
           <label class="form-group"><span class="form-label">Role</span>
@@ -38,7 +38,7 @@
         <p class="team-list-error" role="alert" hidden></p>
         <p class="team-role-result" role="status" aria-live="polite" hidden></p>
         <button class="button button-secondary team-retry" type="button" hidden>Retry</button>
-        <div class="table-wrap" hidden><table class="data-table"><caption>Company members</caption>
+        <div class="table-wrap" hidden><table class="data-table admin-table"><caption class="sr-only">Team members</caption>
           <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Mobile</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Joined</th><th scope="col">Change role</th><th scope="col">Membership</th></tr></thead><tbody></tbody></table></div>
         <div class="toolbar"><button class="button button-secondary team-prev" type="button" disabled>Previous</button>
           <span class="team-page" aria-live="polite"></span>
@@ -154,7 +154,7 @@
         return;
       }
       const confirmation = deactivating
-        ? `Deactivate ${user.name} in ${company.company_name}? They will lose access to this company. Their account and other company memberships will not be deleted. Any active assigned leads must be reassigned first.`
+        ? `Deactivate ${user.name} in ${company.company_name}? They will lose access to this institute. Their account and other institute memberships will not be deleted. Any active assigned leads must be reassigned first.`
         : `Change ${user.name}'s role from ${user.role} to ${role}?`;
       if (!window.confirm(confirmation)) return;
       savingRole = true;

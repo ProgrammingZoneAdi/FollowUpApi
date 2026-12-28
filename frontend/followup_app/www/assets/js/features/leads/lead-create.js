@@ -49,25 +49,33 @@
     FollowUp.shell.render({
       title: "Enquiries",
       subtitle: company.company_name,
-      content: `<div class="enquiry-intro"><p>Every conversation, with a clear next step.</p><button class="button button-primary" id="new-enquiry" type="button" aria-expanded="false" aria-controls="create-enquiry">${FollowUp.ui.icon("plus")} New enquiry</button></div><div id="real-lead-list"></div><section class="panel create-enquiry-panel" id="create-enquiry" hidden><div class="panel-header"><div><h3>New enquiry</h3>
-        <p>Add the prospective student's contact and course interest.</p></div><button class="button button-secondary" id="close-create-enquiry" type="button">Close form</button></div>
+      content: `<div class="enquiry-intro">
+        <div><h1>Enquiries</h1><p>${FollowUp.leadCreate.canAssign(company) ? "All institute enquiries" : "Assigned to you"}</p></div>
+        <button class="button button-primary" id="new-enquiry" type="button" aria-expanded="false" aria-controls="create-enquiry">${FollowUp.ui.icon("plus")} New enquiry</button>
+      </div>
+      <div id="real-lead-list"></div>
+      <section class="panel create-enquiry-panel" id="create-enquiry" hidden><div class="panel-header"><div><h1>New enquiry</h1>
+        <p>Add the prospective student's contact and course interest.</p></div></div>
         <div class="panel-body"><p class="lead-lookups" role="status">Loading dropdowns…</p>
           <button class="button button-secondary lead-retry" type="button" hidden>Retry dropdowns</button>
           <form class="login-form" id="real-lead-form">
-            <div class="form-grid">
-              <label class="form-group"><span class="form-label">Student / enquiry name</span><input class="field" name="lead_name" maxlength="150" required /></label>
-              <label class="form-group"><span class="form-label">Student or parent mobile</span><input class="field" name="mobile" type="tel" maxlength="80" required /><small>Not the counsellor's number. Include country code for an overseas number.</small></label>
-              <label class="form-group"><span class="form-label">Email (optional)</span><input class="field" name="email" type="email" maxlength="254" /></label>
-              <label class="form-group"><span class="form-label">Course (optional)</span><select class="field" name="course_id" disabled></select></label>
+            <div class="form-grid"><h4>${FollowUp.ui.icon("team")} Student & contact</h4>
+              <label class="form-group"><span class="form-label">Student / enquiry name</span><input class="field" name="lead_name" autocomplete="off" maxlength="150" required /></label>
+              <label class="form-group"><span class="form-label">Student or parent mobile</span><input class="field" name="mobile" type="tel" maxlength="80" required /><small>For overseas numbers, include the country code.</small></label>
+              <label class="form-group is-wide"><span class="form-label">Email (optional)</span><input class="field" name="email" type="email" maxlength="254" /></label>
+              <div class="applicant-match-host"></div>
+              <h4>${FollowUp.ui.icon("courses")} Course interest</h4><label class="form-group"><span class="form-label">Course (optional)</span><select class="field" name="course_id" disabled></select></label>
               <label class="form-group"><span class="form-label">Source (optional)</span><select class="field" name="source_id" disabled></select></label>
-              <label class="form-group" ${canAssign(company) ? "" : "hidden"}><span class="form-label">Assign to</span><select class="field" name="assigned_to_user_id" disabled></select></label>
+              <h4>${FollowUp.ui.icon("today")} Assignment & next step</h4><label class="form-group" ${canAssign(company) ? "" : "hidden"}><span class="form-label">Assign to</span><select class="field" name="assigned_to_user_id" disabled></select></label>
               <label class="form-group"><span class="form-label">Priority</span><select class="field" name="priority"><option>Low</option><option selected>Normal</option><option>High</option><option>Urgent</option></select></label>
-              <label class="form-group"><span class="form-label">Next follow-up (optional, device local time)</span><input class="field" name="next_follow_up_date" type="datetime-local" /></label>
+              <label class="form-group is-wide"><span class="form-label">Next follow-up (optional, device local time)</span><input class="field" name="next_follow_up_date" type="datetime-local" /></label>
             </div>
-            <p>${canAssign(company) ? "Choose an active team member or leave the lead unassigned." : "This lead will be assigned to you automatically."} Initial status is New.</p>
-            <div class="applicant-match-host"></div>
+            <p class="assignment-hint">${canAssign(company) ? "Select a counsellor or leave this enquiry unassigned." : "This lead will be assigned to you automatically."} Initial status is New.</p>
             <p class="lead-create-error" role="alert" hidden></p><p class="lead-create-success" role="status" hidden></p>
-            <button class="button button-primary" type="submit" disabled>Save lead</button>
+            <div class="enquiry-actions">
+              <button class="button button-secondary" id="close-create-enquiry" type="button">Cancel</button>
+              <button class="button button-primary" type="submit" disabled>Create enquiry</button>
+            </div>
           </form></div></section>`
     });
     const form = $("#real-lead-form");
@@ -75,11 +83,16 @@
     $("#real-lead-list").after('<div id="applicant-review-queue"></div>');
     FollowUp.applicants.review($("#applicant-review-queue"), company);
     $("#new-enquiry").on("click", () => {
+      $(".enquiry-intro,#real-lead-list,#applicant-review-queue").prop("hidden",true);
+      window.scrollTo(0,0);
       $("#create-enquiry").prop("hidden",false); $("#new-enquiry").attr("aria-expanded","true");
-      form.find('[name="lead_name"]')[0].focus();
+      form.find('[name="lead_name"]')[0].focus({ preventScroll: true });
     });
-    $("#close-create-enquiry").on("click", () => {
+    $("#close-create-enquiry").on("click", async () => {
       if (saving) return;
+      if(FollowUp.drafts && !await FollowUp.drafts.confirmLeave())return;
+      form[0].reset();applicantChoice.reset();
+      $(".enquiry-intro,#real-lead-list,#applicant-review-queue").prop("hidden",false);
       $("#create-enquiry").prop("hidden",true); $("#new-enquiry").attr("aria-expanded","false")[0].focus();
     });
     const refreshList = FollowUp.leadList.mount($("#real-lead-list"), company);
@@ -117,7 +130,7 @@
         form.find("select").prop("disabled", false);
         ready = true;
         button.prop("disabled", false);
-        lookupMessage.text("Active courses and sources loaded. Optional selections may be left blank.");
+        lookupMessage.text("");
       } catch (failure) {
         if (!form[0].isConnected) return;
         lookupMessage.text(failure.message || "Unable to load dropdowns.");
@@ -148,16 +161,18 @@
         form[0].reset();
         applicantChoice.reset();
         success.text(`${lead.lead_name} created successfully. Status: ${lead.status}. Current list filters still apply.`).prop("hidden", false);
-        refreshList();
+        FollowUp.drafts?.forget(form[0]);
+        if(lead.lead_id){FollowUp.toast("Enquiry created");FollowUp.router.navigate("/leads/"+lead.lead_id);}else refreshList();
       } catch (failure) {
         if (form[0].isConnected) error.text(failure.message || "Unable to create lead.").prop("hidden", false);
       } finally {
         saving = false;
         form.removeAttr("aria-busy").find("input, select, button").prop("disabled", false);
-        button.text("Save lead");
+        button.text("Create enquiry");
       }
     });
     load();
+    if(window.location.hash.endsWith("?new=1"))$("#new-enquiry").trigger("click");
   }
   FollowUp.leadCreate = { render, payload, allOptions, canAssign };
 })(window);

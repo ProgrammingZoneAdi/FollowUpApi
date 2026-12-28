@@ -44,7 +44,7 @@ public sealed class AuthManager : IAuthManager
 
         var isEmail = identification.Contains('@');
         var normalizedIdentification = isEmail
-            ? identification.ToLowerInvariant()
+            ? LoginIdentity.Email(identification)
             : NormalizeMobile(identification);
 
         var matches = await _dbContext.AppUsers
@@ -52,8 +52,8 @@ public sealed class AuthManager : IAuthManager
                 appUser =>
                     !appUser.IsDeleted
                     && (isEmail
-                        ? appUser.Email.ToLower() == normalizedIdentification
-                        : appUser.Mobile == normalizedIdentification))
+                        ? appUser.NormalizedEmail == normalizedIdentification
+                        : appUser.NormalizedMobile == normalizedIdentification))
             .Take(2).ToListAsync(cancellationToken);
         // Ambiguous legacy identities must be reviewed, never arbitrarily selected.
         var user = matches.Count == 1 ? matches[0] : null;
@@ -310,7 +310,7 @@ public sealed class AuthManager : IAuthManager
 
     private static string NormalizeMobile(string mobile)
     {
-        return new string(mobile.Where(char.IsDigit).ToArray());
+        return LoginIdentity.Mobile(mobile);
     }
 
     private static ApiResponse<LoginResponse> InvalidCredentials()

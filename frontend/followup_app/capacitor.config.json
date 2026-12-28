@@ -1,6 +1,6 @@
 {
   "appId": "com.followup.app",
-  "appName": "FollowUp",
+  "appName": "AdmitOrbit",
   "webDir": "dist",
   "android": {
     "allowMixedContent": false

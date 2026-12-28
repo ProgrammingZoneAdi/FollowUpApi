@@ -6,6 +6,7 @@ using FollowUpApi.Domain.Managers;
 namespace FollowUpApi.Features.Leads;
 
 public sealed record MatchApplicantsRequest([property: JsonPropertyName("phone")] string Phone);
+public sealed record AdmissionIdentityRepair(long Version, string Reason);
 public sealed record SharedContactRequest(
     [property: JsonPropertyName("phone")] string Phone,
     [property: JsonPropertyName("expected_version")] long ExpectedVersion,
@@ -23,6 +24,8 @@ public static class ApplicantEndpoints
     public static void MapApplicantEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/companies/{companyId:guid}").RequireAuthorization().WithTags("Applicants");
+        group.MapPost("/admissions/{admissionId:guid}/repair-identity", (Guid companyId, Guid admissionId, ClaimsPrincipal user, AdmissionIdentityRepair r, ApplicantManager manager, CancellationToken ct) =>
+            Handle(() => manager.RepairAdmissionIdentityAsync(companyId, admissionId, Actor(user), r.Version, r.Reason, ct)));
         group.MapPost("/applicants/matches", (Guid companyId, ClaimsPrincipal user, MatchApplicantsRequest request, ApplicantManager manager, CancellationToken ct) =>
             Handle(() => manager.MatchesAsync(companyId, Actor(user), request.Phone, ct)));
         group.MapGet("/leads/{leadId:guid}/applicant", (Guid companyId, Guid leadId, ClaimsPrincipal user, ApplicantManager manager, CancellationToken ct) =>

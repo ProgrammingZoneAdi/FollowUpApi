@@ -17,8 +17,9 @@ public sealed class AccountRecoveryManager(AppDbContext db, IPasswordHasher<AppU
 
     public async Task IssueResetAsync(string email, CancellationToken cancellationToken)
     {
+        email = LoginIdentity.Email(email);
         var users = await db.AppUsers.AsNoTracking().Where(user => !user.IsDeleted && user.Status == "Active"
-            && user.Email.ToLower() == email).Take(2).ToListAsync(cancellationToken);
+            && user.NormalizedEmail == email).Take(2).ToListAsync(cancellationToken);
         if (users.Count != 1) return;
         var user = users[0];
         var raw = AccountSecurity.NewToken();
@@ -71,7 +72,7 @@ public sealed class AccountRecoveryManager(AppDbContext db, IPasswordHasher<AppU
             return ServiceResult<object>.Forbidden("Only an active Owner or Admin may invite staff.");
         if (!delivery.Enabled) return ServiceResult<object>.Conflict("Invitation delivery is not configured. Ask the server administrator to configure recovery email.");
         var email = request.Email?.Trim().ToLowerInvariant() ?? "";
-        var mobile = new string((request.Mobile ?? "").Where(char.IsDigit).ToArray());
+        var mobile = LoginIdentity.Mobile(request.Mobile);
         var name = request.Name?.Trim() ?? "";
         var role = request.Role ?? "";
         if (name.Length is < 1 or > 150 || email.Length > 254 || !new EmailAddressAttribute().IsValid(email)
@@ -106,7 +107,9 @@ public sealed class AccountRecoveryManager(AppDbContext db, IPasswordHasher<AppU
                 return ServiceResult<object>.ValidationError(InvalidLink);
             var permission = await access.CheckAccessAsync(token.CompanyId.Value, token.InvitedBy.Value, Capabilities.StaffRoles, cancellationToken);
             if (permission.Status != CompanyAccessStatus.Granted) return ServiceResult<object>.ValidationError(InvalidLink);
-            var matches = await db.AppUsers.Where(user => !user.IsDeleted && (user.Email.ToLower() == token.Email || user.Mobile == token.Mobile))
+            var email = LoginIdentity.Email(token.Email);
+            var mobile = LoginIdentity.Mobile(token.Mobile);
+            var matches = await db.AppUsers.Where(user => user.NormalizedEmail == email || user.NormalizedMobile == mobile)
                 .Take(3).ToListAsync(cancellationToken);
             AppUser user;
             if (matches.Count == 0)
@@ -118,7 +121,7 @@ public sealed class AccountRecoveryManager(AppDbContext db, IPasswordHasher<AppU
             }
             else
             {
-                if (matches.Count != 1 || matches[0].Status != "Active" || matches[0].Email.ToLower() != token.Email || matches[0].Mobile != token.Mobile)
+                if (matches.Count != 1 || matches[0].IsDeleted || matches[0].Status != "Active" || matches[0].NormalizedEmail != email || matches[0].NormalizedMobile != mobile)
                     return ServiceResult<object>.Conflict("Account details need administrator review. No accounts have been merged.");
                 user = matches[0];
                 // Invitation proves email access, not authority to reset an existing global account.
@@ -145,7 +148,7 @@ public sealed class AccountRecoveryManager(AppDbContext db, IPasswordHasher<AppU
             await transaction.CommitAsync(cancellationToken);
             return ServiceResult<object>.Ok(new { accepted = true }, "Invitation accepted. Sign in to your institute workspace.");
         }
-        catch (Exception exception) when (DatabaseConflict.IsConcurrentWrite(exception))
+        catch (Exception exception) when (DatabaseConflict.IsConcurrentWrite(exception) || DatabaseConflict.IsUniqueViolation(exception))
         {
             return ServiceResult<object>.Conflict("Invitation or account changed. Sign in to check membership before trying again.");
         }

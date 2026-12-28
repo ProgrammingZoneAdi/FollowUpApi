@@ -13,13 +13,13 @@
       try {
         const result = await F.api.get(base() + "/?page=1");
         if (current !== badgeGeneration || F.storage.getToken() !== token) return;
-        const link = $('.nav-list a[href="#/notifications"]');
+        const link = $('.topbar a[href="#/notifications"]');
         link.find(".reminder-count").remove();
         link.append('<span class="reminder-count badge badge-new" aria-label="' + result.unread + ' unread">' + result.unread + '</span>');
-        link.attr("title", "Current unread reminders; checked " + new Date().toLocaleTimeString());
+        link.attr("aria-label","Notifications, "+result.unread+" unread").attr("title", "Current unread reminders; checked " + new Date().toLocaleTimeString());
       } catch {
         $('.reminder-count').remove();
-        $('.nav-list a[href="#/notifications"]').attr("title", "Reminder count unavailable. Open Notifications to retry.");
+        $('.topbar a[href="#/notifications"]').attr("title", "Reminder count unavailable. Open Notifications to retry.");
       }
       if (current === badgeGeneration) badgeTimer = window.setTimeout(poll, 60000);
     }
@@ -28,7 +28,7 @@
   function render() {
     let page = 1, status;
     F.shell.render({ title: "Notifications", subtitle: "Reminders, delivery history and quiet hours", content: '<section class="panel panel-body"><h2>Your work reminders</h2><button id="reminder-refresh" class="button button-secondary">Refresh</button><p id="reminder-summary" role="status">Loading…</p><div id="reminder-rows"></div><div class="transfer-actions"><button id="reminder-prev" class="button button-secondary">Previous</button><span id="reminder-page"></span><button id="reminder-next" class="button button-secondary">Next</button></div></section><section class="panel panel-body"><h2>Browser notifications</h2><p>Enable push to receive work reminders outside the app. Declining never hides your in-app tasks. Provider acceptance is not proof of display or reading.</p><p id="push-setup" role="status">Checking setup…</p><div class="transfer-actions"><button id="push-enable" class="button button-primary" disabled>Enable this browser</button><button id="push-disable" class="button button-secondary">Disable account push</button></div><p id="push-result" role="status"></p></section><section id="reminder-preferences" class="panel panel-body" hidden></section>' });
-    const date = v => new Date(v).toLocaleString("en-IN", { timeZone: F.instituteTimeZone || "Asia/Kolkata" });
+    const date = v => window.FollowUp.dates.timestamp(v);
     async function load() {
       $("#reminder-summary").text("Loading reminders…");
       try {

@@ -20,6 +20,7 @@ public sealed class CaptureManager(AppDbContext db, ICompanyAccessService access
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private IDataProtector Protector => protection.CreateProtector("FollowUp.Capture.Challenge.v1");
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    public const string WhatsAppWording = "I agree to receive this institute's WhatsApp acknowledgement and relevant course, demo and fee follow-ups for my enquiry. This does not include unrelated marketing. I can reply STOP to withdraw.";
     private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, Json)!;
     private static string Write(object value) => JsonSerializer.Serialize(value, Json);
     private ApplicantCompatibility Identity => new(db, config);
@@ -59,7 +60,7 @@ public sealed class CaptureManager(AppDbContext db, ICompanyAccessService access
         await Owner(tenant, actor, ct);
         var forms = await db.CaptureForms.AsNoTracking().Where(x => x.CompanyId == tenant && !x.IsDeleted).OrderByDescending(x => x.CreatedOn).Take(100).ToListAsync(ct);
         return forms.Select(f => new { f.Id, f.PublicKey, f.Title, f.Description, f.BrandName, f.ConsentText, f.SourceId, f.Campaign,
-            courseIds = Read<Guid[]>(f.CourseIdsJson), f.AllowIntake, f.AllowEmail, f.Active, f.Version, rules = Read<AssignmentRule[]>(f.AssignmentJson),
+            courseIds = Read<Guid[]>(f.CourseIdsJson), f.AllowIntake, f.AllowEmail, f.AllowWhatsApp, f.Active, f.Version, rules = Read<AssignmentRule[]>(f.AssignmentJson),
             url = PublicUrl(f), setup = PublicUrl(f) == null ? "Configure Capture:PublicFrontendUrl before sharing links/QR." : "URL configured; live deployment not verified." });
     }
     public async Task<object> Save(Guid tenant, Guid actor, Guid? id, FormWrite r, CancellationToken ct)
@@ -102,6 +103,7 @@ public sealed class CaptureManager(AppDbContext db, ICompanyAccessService access
         form.ConsentText = r.ConsentText.Trim(); form.SourceId = r.SourceId; form.Campaign = r.Campaign?.Trim() ?? "";
         form.CourseIdsJson = Write(r.CourseIds.Distinct()); form.AssignmentJson = Write(r.Rules); form.AllowEmail = r.AllowEmail; form.AllowIntake = r.AllowIntake;
         form.Active = r.Active; form.UpdatedBy = actor; form.UpdatedOn = Now;
+        form.AllowWhatsApp = r.AllowWhatsApp;
         db.Add(new CaptureAudit { CompanyId = tenant, FormId = form.Id, CreatedBy = actor, Action = "Form configuration", Detail = Write(r) });
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return new { form.Id, form.Version };
@@ -113,7 +115,7 @@ public sealed class CaptureManager(AppDbContext db, ICompanyAccessService access
         var ids = Read<Guid[]>(f.CourseIdsJson);
         var courses = await db.Courses.Where(x => x.CompanyId == f.CompanyId && ids.Contains(x.Id) && !x.IsDeleted && x.Status == "Active").Select(x => new { x.Id, name = x.CourseName }).ToListAsync(ct);
         var activeIds = courses.Select(x => x.Id).ToArray();
-        return new { f.Title, f.Description, f.BrandName, f.ConsentText, f.AllowEmail, f.AllowIntake, courses,
+        return new { f.Title, f.Description, f.BrandName, f.ConsentText, f.AllowEmail, f.AllowIntake, f.AllowWhatsApp, whatsAppConsentText = WhatsAppWording, courses,
             intakes = await db.CourseIntakes.Where(x => f.AllowIntake && x.CompanyId == f.CompanyId && activeIds.Contains(x.CourseId) && !x.IsDeleted && x.State == "Active").Select(x => new { x.Id, x.CourseId, x.Name }).ToListAsync(ct),
             challenge = Protector.Protect(Write(new CaptureChallenge(f.Id, f.Version, Now))), region = Identity.Region };
     }
@@ -126,7 +128,7 @@ public sealed class CaptureManager(AppDbContext db, ICompanyAccessService access
         using var image = new SvgQRCode(data); return image.GetGraphic(5);
     }
     private static CaptureInput Clean(CaptureInput r) => r with { Name = r.Name?.Trim() ?? "", Phone = r.Phone?.Trim() ?? "", Email = r.Email?.Trim() ?? "", Website = r.Website ?? "", Relationship = r.Relationship ?? "" };
-    private static string Payload(CaptureInput r) => Write(new { r.EventKey, r.Name, r.Phone, r.CourseId, r.IntakeId, r.Email, r.Relationship, r.ContactPermission, r.Website });
+    private static string Payload(CaptureInput r) => Write(new { r.EventKey, r.Name, r.Phone, r.CourseId, r.IntakeId, r.Email, r.Relationship, r.ContactPermission, r.Website, r.WhatsAppPermission });
     private async Task<string?> Validate(CaptureForm f, CaptureInput r, bool recovery, CancellationToken ct)
     {
         if (!f.Active) return "Form is closed.";
@@ -134,6 +136,7 @@ public sealed class CaptureManager(AppDbContext db, ICompanyAccessService access
             return "Enter a name (2–150 characters), valid phone and contact relationship.";
         if (PhoneIdentity.Parse(r.Phone, Identity.Region).Canonical == null) return "Enter a valid phone number with country code when outside " + Identity.Region + ".";
         if (!r.ContactPermission) return "Contact permission is required to request counselling.";
+        if (r.WhatsAppPermission && !f.AllowWhatsApp) return "WhatsApp permission is not enabled on this form. Reload and review the current form.";
         if (!string.IsNullOrEmpty(r.Website)) return "Spam check failed.";
         if (!f.AllowEmail && !string.IsNullOrEmpty(r.Email) || !string.IsNullOrEmpty(r.Email) && !MailAddress.TryCreate(r.Email, out _)) return "Email is invalid or not enabled on this form.";
         if (!Read<Guid[]>(f.CourseIdsJson).Contains(r.CourseId) || !await db.Courses.AnyAsync(x => x.CompanyId == f.CompanyId && x.Id == r.CourseId && !x.IsDeleted && x.Status == "Active", ct))
@@ -161,7 +164,9 @@ public sealed class CaptureManager(AppDbContext db, ICompanyAccessService access
         var prior = await db.CaptureEvents.SingleOrDefaultAsync(x => x.FormId == f.Id && x.EventKey == r.EventKey, ct);
         if (prior != null)
         {
-            if (prior.PayloadHash != hash)
+            // Additive fields default to false when reading an older saved contract.
+            // Compare the original (never corrected) evidence to preserve legacy replay identity.
+            if (prior.PayloadHash != hash && WebPushTransport.Hash(Payload(Read<CaptureInput>(prior.OriginalJson))) != hash)
             {
                 db.Add(new CaptureAudit { CompanyId = f.CompanyId, FormId = f.Id, EventId = prior.Id, Action = "Conflicting replay", Detail = "Same event key with different content; original unchanged." });
                 await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); throw new WorkspaceException(409, "This submission reference was already used. Start a new enquiry for different information.");
@@ -175,6 +180,7 @@ public sealed class CaptureManager(AppDbContext db, ICompanyAccessService access
         var record = new CaptureEvent { CompanyId = f.CompanyId, FormId = f.Id, EventKey = r.EventKey, PayloadHash = hash, OriginalJson = Payload(r),
             EffectiveJson = Payload(r), SourceId = f.SourceId, Campaign = f.Campaign, FormVersion = f.Version, ConsentText = f.ConsentText,
             ContactPermission = r.ContactPermission, ConsentRecordedOn = r.ContactPermission ? Now : null, CreatedOn = Now,
+            WhatsAppPermission = r.WhatsAppPermission, WhatsAppConsentText = r.WhatsAppPermission ? WhatsAppWording : "",
             OriginalSource = await db.LeadSources.Where(x => x.Id == f.SourceId && x.CompanyId == f.CompanyId).Select(x => x.SourceName).FirstOrDefaultAsync(ct) ?? "Unavailable" };
         db.Add(record);
         var error = await Validate(f, r, false, ct);
@@ -217,6 +223,10 @@ public sealed class CaptureManager(AppDbContext db, ICompanyAccessService access
         // The compatibility service requires an authorized processing identity; public submission is
         // still explicitly audited as public, never a verified human interaction by the owner.
         db.Add(lead); await db.SaveChangesAsync(ct);
+        if (r.WhatsAppPermission)
+            await CaptureConsentBridge.Apply(db, record, lead, Now, ct);
+        else
+            record.WhatsAppResult = "Excluded: no effective WhatsApp permission; original consent evidence was not transferred or renewed.";
         record.LeadId = lead.Id; record.AssignedUserId = assigned; record.AssignmentRule = rule?.TeamName ?? "No matching team";
         record.State = "Accepted"; record.Result = (assigned == null ? "Unassigned — no eligible configured team member. " : "Assigned by least open workload. ") + (match ? "Shared contact requires applicant review; no automatic identity merge." : "New applicant created.");
         db.Add(new LeadAssignmentEvent { CompanyId = f.CompanyId, LeadId = lead.Id, AssignedUserId = assigned, CreatedBy = reviewer, Description = "Public form capture: " + record.AssignmentRule + ". " + record.Result });
@@ -249,6 +259,9 @@ public sealed class CaptureManager(AppDbContext db, ICompanyAccessService access
         {
             var form = await db.CaptureForms.SingleAsync(x => x.CompanyId == tenant && x.Id == item.FormId, ct);
             var corrected = Clean(r.Corrected) with { EventKey = item.EventKey };
+            if (corrected.WhatsAppPermission && !item.WhatsAppPermission) throw new WorkspaceException(400, "An owner cannot supply the applicant's WhatsApp consent. Request a new submission.");
+            if (corrected.WhatsAppPermission && PhoneIdentity.Parse(corrected.Phone, Identity.Region).Canonical != PhoneIdentity.Parse(Read<CaptureInput>(item.OriginalJson).Phone, Identity.Region).Canonical)
+                throw new WorkspaceException(400, "Consent cannot be transferred to a different recipient. Request a new submission.");
             // Never fabricate consent that the submitter did not give.
             if (!item.ContactPermission || !corrected.ContactPermission) throw new WorkspaceException(400, "Missing contact permission cannot be supplied by an owner. Request a new submission.");
             var error = await Validate(form, corrected, true, ct); if (error != null) throw new WorkspaceException(400, error);

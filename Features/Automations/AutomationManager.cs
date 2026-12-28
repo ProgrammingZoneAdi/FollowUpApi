@@ -10,7 +10,7 @@ namespace FollowUpApi.Features.Automations;
 
 public sealed record RuleWrite(long Version, bool Enabled, string Template, string Language, string Purpose,
     Guid? CourseId, int DelayMinutes, int ReminderMinutes, int StartHour, int EndHour, string TimeZone,
-    int DailyCap, int RecipientCap, string FeeTarget);
+    int DailyCap, int RecipientCap, string FeeTarget, string[]? BodyBindings = null, string UrlBinding = "", string BrochureUrl = "");
 public sealed record TestRun(Guid RequestKey, Guid LeadId, Guid SourceId, long SourceVersion, string Phase);
 public sealed record AutomationCandidate(Guid LeadId, Guid SourceId, long SourceVersion, string Phase, DateTime TriggerAt, DateTime DueAt);
 
@@ -35,8 +35,9 @@ public sealed class AutomationManager(AppDbContext db, WhatsAppManager whatsapp)
     private async Task<WhatsAppAccount> Ready(AutomationRule r, CancellationToken ct)
     {
         var a = await db.WhatsAppAccounts.SingleOrDefaultAsync(x => x.CompanyId == r.CompanyId, ct);
-        Require(a != null && a.Enabled && a.SyncedAt > DateTime.UtcNow.AddHours(-24), "Connect WhatsApp and sync approved templates in Inbox before activation.", 409);
-        Require(WhatsAppManager.Approved(a!, Draft(r)), "Choose a synced, approved static text template with matching language and purpose. Dynamic/media templates require setup not supported by this adapter.", 409);
+        Require(a != null && a.Enabled, "Connect WhatsApp before activation.", 409);
+        Require(a!.SyncedAt > DateTime.UtcNow.AddHours(-24), "Waiting for managed account/template refresh.", 503);
+        AutomationContent.Configuration(a!, r);
         return a!;
     }
     private void Audit(Guid tenant, Guid actor, string detail) => db.WhatsAppEvents.Add(new()
@@ -51,7 +52,7 @@ public sealed class AutomationManager(AppDbContext db, WhatsAppManager whatsapp)
         return new { rules = rows, testMode = account?.TestMode ?? true, connected = account?.Enabled == true && account.SyncedAt > DateTime.UtcNow.AddHours(-24),
             templates = account == null ? JsonSerializer.SerializeToElement(Array.Empty<object>()) : JsonSerializer.Deserialize<JsonElement>(account.TemplatesJson),
             courses = await db.Courses.Where(x => x.CompanyId == tenant && !x.IsDeleted).Select(x => new { x.Id, x.CourseName }).ToListAsync(ct),
-            policy = "Only events after activation. Shared-recipient replies, withdrawals and staff intervention stop pending sequences. Static approved text templates only; use course-specific approved brochure links. No automatic resend after unknown provider acceptance." };
+            policy = "Only events after activation. Map approved positional body fields, one URL button and an optional course brochure document. Filled previews are checked again before dispatch. No automatic resend after unknown acceptance." };
     }
     public async Task<object> Save(Guid tenant, Guid actor, string flow, RuleWrite input, CancellationToken ct)
     {
@@ -71,6 +72,8 @@ public sealed class AutomationManager(AppDbContext db, WhatsAppManager whatsapp)
         rule.CourseId = input.CourseId; rule.DelayMinutes = input.DelayMinutes; rule.ReminderMinutes = input.ReminderMinutes;
         rule.StartHour = input.StartHour; rule.EndHour = input.EndHour; rule.TimeZone = input.TimeZone; rule.DailyCap = input.DailyCap;
         rule.RecipientCap = input.RecipientCap; rule.FeeTarget = input.FeeTarget; rule.UpdatedBy = actor; rule.UpdatedOn = DateTime.UtcNow;
+        Require((input.BodyBindings?.Length ?? 0) <= 20 && (input.BodyBindings ?? []).All(TemplateComponents.Fields.Contains) && input.UrlBinding is "" or "PaymentUrl" or "BrochureUrl" && input.BrochureUrl.Length <= 2000, "Invalid template field mapping.");
+        rule.BodyBindingsJson = JsonSerializer.Serialize(input.BodyBindings ?? []); rule.UrlBinding = input.UrlBinding; rule.BrochureUrl = input.BrochureUrl.Trim();
         // Every explicit configuration revision starts a new forward-only activation window.
         rule.ActivatedAt = DateTime.UtcNow;
         if (rule.Enabled) await Ready(rule, ct);
@@ -120,7 +123,7 @@ public sealed class AutomationManager(AppDbContext db, WhatsAppManager whatsapp)
         if (lead == null) return ("Enquiry removed", null);
         if (lead.CourseId != run.CourseId || lead.IntakeId != run.IntakeId || (r.CourseId != null && r.CourseId != lead.CourseId)) return ("Course/intake changed or outside rule scope", null);
         if (r.Flow != "FeeDue" && lead.Status is "Won" or "Lost") return ("Sales enquiry closed", null);
-        if (run.DueAt < DateTime.UtcNow.AddDays(-7)) return ("Expired after seven days; manual review required", null);
+        if (run.TriggerAt < DateTime.UtcNow.AddDays(-7)) return ("Expired after seven days; manual review required", null);
         if (r.Flow is "Demo" or "NoShow")
         {
             var demo = await db.DemoBookings.SingleOrDefaultAsync(x => x.CompanyId == t && x.Id == run.SourceId && x.LeadId == lead.Id && !x.IsDeleted, ct);
@@ -133,7 +136,7 @@ public sealed class AutomationManager(AppDbContext db, WhatsAppManager whatsapp)
             var fee = await db.FeeAccounts.SingleOrDefaultAsync(x => x.CompanyId == t && x.Id == run.SourceId && x.LeadId == lead.Id && !x.IsDeleted, ct);
             if (fee == null || fee.Version != run.SourceVersion) return ("Fee plan changed", null);
             if (!await db.Admissions.AnyAsync(x => x.CompanyId == t && x.Id == fee.AdmissionId && !x.IsDeleted && (x.State == "Pending" || x.State == "Confirmed"), ct)) return ("Admission no longer active", null);
-            var totals = FinanceManager.Totals(fee, await db.FeeEntries.Where(x => x.CompanyId == t && x.FeeAccountId == fee.Id && x.Evidence != "Razorpay test").ToListAsync(ct));
+            var totals = FinanceManager.Totals(fee, await db.FeeEntries.Where(x => x.CompanyId == t && x.FeeAccountId == fee.Id && x.Mode != "test").ToListAsync(ct));
             if (totals.Outstanding == 0 || r.FeeTarget == "Deposit" && (fee.DepositPaise == 0 || totals.DepositReceived >= fee.DepositPaise)) return ("Relevant fee/token already paid or not required", null);
         }
         // Never guess which of multiple contacts is the intended recipient. Use the enquiry's
@@ -152,7 +155,10 @@ public sealed class AutomationManager(AppDbContext db, WhatsAppManager whatsapp)
             await Permit(t, run.CreatedBy ?? Guid.Empty, ct);
             var account = await Ready(r, ct);
             await whatsapp.CheckLead(t, run.CreatedBy ?? Guid.Empty, conversation, lead.Id, true, ct);
-            await whatsapp.Eligible(account, conversation, Draft(r), ct);
+            var message = Draft(r); message.AutomationRunId = run.Id;
+            var content = await new AutomationContent(db).Render(r, run, account, ct);
+            message.Body = content.Body; message.ComponentsJson = content.ComponentsJson;
+            await whatsapp.Eligible(account, conversation, message, ct);
             if (run.IsTest) Require(account.TestMode && account.TestRecipients.Split(',').Contains(conversation.Recipient), "Selected test requires test mode and an explicitly allowlisted recipient.", 409);
         }
         catch (WorkspaceException ex) { return (ex.Message, conversation); }
@@ -182,7 +188,9 @@ public sealed class AutomationManager(AppDbContext db, WhatsAppManager whatsapp)
             var reason = old ? "Already scheduled/processed; no duplicate action" : check.Reason;
             if (reason == "" && check.Conversation != null) reason = await CapReason(rule, run, check.Conversation.Id, ct);
             var lead = await db.Leads.SingleAsync(x => x.CompanyId == tenant && x.Id == candidate.LeadId, ct);
-            rows.Add(new { candidate, student = lead.LeadName, recipient = check.Conversation?.Recipient, dueAt = run.DueAt, eligible = reason == "", reason = reason == "" ? "Eligible at this instant; checked again before sending" : reason });
+            RenderedTemplate? filled = null; bool? testMode = null;
+            if (check.Reason == "") { var account = await Ready(rule, ct); testMode = account.TestMode; filled = await new AutomationContent(db).Render(rule, run, account, ct); }
+            rows.Add(new { candidate, student = lead.LeadName, recipient = check.Conversation?.Recipient, dueAt = run.DueAt, eligible = reason == "", filled, testMode, reason = reason == "" ? "Eligible at this instant; checked again before sending" : reason });
         }
         return new { page, more = candidates.Count >= (flow == "Demo" ? 100 : 50), rows, note = "Dry run only. Test execution also requires test mode and allowlist. No past enquiries are reactivated. Paused rules do not send." };
     }
@@ -224,7 +232,7 @@ public sealed class AutomationManager(AppDbContext db, WhatsAppManager whatsapp)
         await using var tx = await db.Database.BeginTransactionAsync(ct); await whatsapp.Lock(tenant, ct); await Permit(tenant, actor, ct);
         var r = await db.AutomationRuns.SingleOrDefaultAsync(x => x.CompanyId == tenant && x.Id == id, ct) ?? throw new WorkspaceException(404, "Run not found.");
         var message = r.MessageId == null ? null : await db.WhatsAppMessages.SingleAsync(x => x.CompanyId == tenant && x.Id == r.MessageId, ct);
-        Require(message == null || message.State == "Queued", "Already dispatched; a provider request cannot be recalled.", 409);
+        Require(message == null || message.State is "Queued" or "Waiting", "Already dispatched; a provider request cannot be recalled.", 409);
         r.State = "Suppressed"; r.Result = "Paused by staff; no automatic resumption";
         if (message != null) { message.State = "Suppressed"; message.Result = r.Result; message.Version++; }
         Audit(tenant, actor, "Paused automation run " + r.Id); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return r;
@@ -239,16 +247,16 @@ public sealed class AutomationManager(AppDbContext db, WhatsAppManager whatsapp)
             if (rule.Enabled) foreach (var candidate in await Candidates(rule, 1, true, ct)) db.Add(await RunFor(rule, candidate, ct));
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); db.ChangeTracker.Clear();
         }
-        var due = await db.AutomationRuns.AsNoTracking().Where(x => x.State == "Scheduled" && x.DueAt <= DateTime.UtcNow).OrderBy(x => x.DueAt).Take(50).ToListAsync(ct);
+        var due = await db.AutomationRuns.AsNoTracking().Where(x => (x.State == "Scheduled" || x.State == "Waiting") && x.DueAt <= DateTime.UtcNow).OrderBy(x => x.DueAt).Take(50).ToListAsync(ct);
         foreach (var item in due)
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct); await whatsapp.Lock(item.CompanyId, ct);
             var run = await db.AutomationRuns.SingleAsync(x => x.Id == item.Id, ct);
-            if (run.State != "Scheduled") continue;
+            if (run.State is not ("Scheduled" or "Waiting")) continue;
             var rule = await db.AutomationRules.SingleAsync(x => x.Id == run.RuleId && x.CompanyId == run.CompanyId, ct);
             var check = await Eligibility(rule, run, ct); var reason = check.Reason;
             if (reason == "") reason = await CapReason(rule, run, check.Conversation!.Id, ct);
-            if (reason != "") { run.State = "Suppressed"; run.Result = reason; }
+            if (reason != "") { run.State = Temporary(reason) ? "Waiting" : "Suppressed"; if (run.State == "Waiting") run.DueAt = DateTime.UtcNow.AddMinutes(5); run.Result = reason; }
             else
             {
                 run.ConversationId = check.Conversation!.Id; var m = Draft(rule);
@@ -256,7 +264,8 @@ public sealed class AutomationManager(AppDbContext db, WhatsAppManager whatsapp)
                 // Automation context stays manager-only: assignment never grants a shared thread.
                 m.LeadId = null; m.CreatedBy = run.CreatedBy; m.AutomationRunId = run.Id;
                 m.Direction = "Outgoing"; m.State = "Queued"; m.NotBefore = AllowedAt(DateTime.UtcNow, rule);
-                m.Body = "Approved template: " + rule.Template + " (" + rule.Language + ")";
+                var content = await new AutomationContent(db).Render(rule, run, await Ready(rule, ct), ct);
+                m.Body = content.Body; m.ComponentsJson = content.ComponentsJson;
                 run.MessageId = m.Id; run.State = "Queued"; run.Result = "Queued, not delivered"; db.Add(m);
             }
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); db.ChangeTracker.Clear();
@@ -270,11 +279,18 @@ public sealed class AutomationManager(AppDbContext db, WhatsAppManager whatsapp)
         var rule = await db.AutomationRules.SingleAsync(x => x.CompanyId == message.CompanyId && x.Id == run.RuleId, ct);
         var check = await Eligibility(rule, run, ct); var reason = run.State == "Suppressed" ? run.Result : check.Reason;
         if (reason == "") reason = await CapReason(rule, run, message.ConversationId, ct);
-        if (reason != "") { message.State = "Suppressed"; message.Result = reason; run.State = "Suppressed"; run.Result = reason; message.Version++; return false; }
+        if (reason == "")
+        {
+            var content = await new AutomationContent(db).Render(rule, run, await Ready(rule, ct), ct);
+            if (content.Body != message.Body || content.ComponentsJson != message.ComponentsJson) reason = "Template content, appointment or payment values changed; review a new preview.";
+        }
+        if (reason != "") { message.State = Temporary(reason) ? "Waiting" : "Suppressed"; if (message.State == "Waiting") message.NotBefore = DateTime.UtcNow.AddMinutes(5); message.Result = reason; run.State = message.State == "Waiting" ? "Queued" : "Suppressed"; run.Result = reason; message.Version++; return false; }
         var allowed = AllowedAt(DateTime.UtcNow, rule);
         if (allowed > DateTime.UtcNow) { message.NotBefore = allowed; message.Result = "Waiting for institute working hours"; return false; }
         return true;
     }
+    private static bool Temporary(string reason) => reason == "Waiting for managed account/template refresh."
+        || reason is "Account daily usage cap reached" or "Flow daily usage cap reached" or "Shared-recipient rolling 24-hour frequency cap reached";
 }
 
 public sealed class AutomationWorker(IServiceScopeFactory factory, ILogger<AutomationWorker> logger, IConfiguration config) : BackgroundService

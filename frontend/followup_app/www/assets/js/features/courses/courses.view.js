@@ -9,7 +9,7 @@
         title: "Courses",
         content: `<section class="panel panel-body"><h2>Create course</h2><p>${company
           ? "Only Owner or Admin can create courses. Course listing will be connected next."
-          : "No active company is available. Contact your company administrator."}</p></section>`
+          : "No active institute is available. Contact your institute administrator."}</p></section>`
       });
       return;
     }
@@ -17,8 +17,7 @@
     FollowUp.shell.render({
       title: "Courses",
       subtitle: `Courses for ${company.company_name}`,
-      content: `<div id="course-list"></div><section class="panel" ${FollowUp.courses.canManage(company) ? "" : "hidden"}>
-        <div class="panel-header"><div><h3>Create course</h3><p>Add a course offered by your institute.</p></div></div>
+      content: `<div id="course-list"></div><details class="panel manage-entry" ${FollowUp.courses.canManage(company) ? "" : "hidden"}><summary>Create course</summary><p>Add a course offered by your institute.</p>
         <div class="panel-body">
           <form class="login-form" id="create-course-form">
             <div class="form-grid">
@@ -35,7 +34,7 @@
             <button class="button button-primary" type="submit">Create course</button>
           </form>
         </div>
-      </section>`
+      </details>`
     });
 
     const refreshList = FollowUp.courseList.mount($("#course-list"), company);

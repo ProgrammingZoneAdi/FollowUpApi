@@ -15,8 +15,9 @@
   } catch {
     configurationError = "Application configuration is missing or invalid. Ask your administrator to build with an explicit HTTPS API URL; production cannot use a local development API.";
   }
+  if(runtime.validationOnly)configurationError="Non-deployable validation artifact. Configure verified production domains and rebuild without FOLLOWUP_BUILD_VALIDATION before release.";
   window.FollowUp.config = {
-    appName: "FollowUp",
+    appName: "AdmitOrbit",
     apiBaseUrl: runtime.apiBaseUrl || "",
     configurationError,
     environment: runtime.environment,

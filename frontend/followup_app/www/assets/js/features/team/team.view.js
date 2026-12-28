@@ -7,9 +7,9 @@
     if (!company) {
       FollowUp.shell.render({
         title: "Team",
-        content: `<section class="panel panel-body"><h2>Add company user</h2><p>${company
-          ? "Only Owner or Admin can add users to this company."
-          : "No active company is available. Contact your company administrator."}</p></section>`
+        content: `<section class="panel panel-body"><h2>Add team member</h2><p>${company
+          ? "Only Owner or Admin can add users to this institute."
+          : "No active institute is available. Contact your institute administrator."}</p></section>`
       });
       return;
     }
@@ -19,9 +19,7 @@
       subtitle: `Members of ${company.company_name}`,
       content: `
         <div id="team-list"></div>
-        <section class="panel" ${FollowUp.team.canManage(company) ? "" : "hidden"}>
-          <div class="panel-header"><div><h3>Invite a team member</h3>
-            <p>Send a single-use invitation valid for 24 hours.</p></div></div>
+        <details class="panel manage-entry" ${FollowUp.team.canManage(company) ? "" : "hidden"}><summary>Invite a team member</summary><p>Send a single-use invitation valid for 24 hours.</p>
           <div class="panel-body">
             <form id="add-user-form" class="login-form">
               <div class="form-grid">
@@ -40,7 +38,7 @@
               <button class="button button-primary" type="submit">Send invitation</button>
             </form>
           </div>
-        </section>`
+        </details>`
     });
 
     const refreshList = FollowUp.teamList.mount($("#team-list"), company);

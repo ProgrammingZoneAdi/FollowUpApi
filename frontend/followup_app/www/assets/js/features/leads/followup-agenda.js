@@ -18,7 +18,7 @@
   }
 
   const queues = {
-    "needs-scheduling": { title: "Needs scheduling", fetch: (c, p, s) => extraQueue(c, "needs-scheduling", p, s), empty: "All open leads have a next action scheduled.", count: "need scheduling", description: "Open leads without a next appointment. Open View details to schedule their next action." },
+    "needs-scheduling": { title: "Needs scheduling", fetch: (c, p, s) => extraQueue(c, "needs-scheduling", p, s), empty: "All open leads have a next action scheduled.", count: "need scheduling", description: "Open leads without a next appointment. Open the enquiry to schedule their next action." },
     "late-today": { title: "Late today", fetch: (c, p, s) => extraQueue(c, "late-today", p, s), empty: "No appointments are late today.", count: "are late today", description: "Appointments earlier today whose time has passed. These are also included in Today, not Overdue." },
     today: { title: "Today follow-ups", fetch: today, empty: "No follow-ups scheduled for today.", count: "scheduled today", description: "Today means midnight to midnight in the institute timezone. Earliest appointments appear first." },
     overdue: { title: "Overdue follow-ups", fetch: overdue, empty: "No overdue follow-ups.", count: "overdue", description: "Overdue means before today's institute midnight. Earlier appointments today remain in Today. Oldest appointments appear first." },
@@ -46,9 +46,9 @@
           <button class="button button-secondary agenda-refresh" type="button">Refresh queue</button></div>
         <p class="agenda-state" role="status" aria-live="polite"></p><p class="agenda-error" role="alert" hidden></p>
         <button class="button button-secondary agenda-retry" type="button" hidden>Retry queue</button>
-        <div class="table-wrap" hidden><table class="data-table enquiry-table"><caption>Today's scheduled enquiries</caption><thead><tr>${["Enquiry", "Course / source", "Stage", "Next action / owner", "Actions"].map(label => `<th scope="col">${label}</th>`).join("")}</tr></thead><tbody></tbody></table><div class="enquiry-cards"></div></div>
+        <div class="table-wrap" hidden><table class="data-table enquiry-table"><caption>Today's scheduled enquiries</caption><thead><tr>${["Enquiry", "Course / source", "Stage", "Next action", "Owner", "Actions"].map(label => `<th scope="col">${label}</th>`).join("")}</tr></thead><tbody></tbody></table><div class="enquiry-cards"></div></div>
         <div class="toolbar"><button class="button button-secondary agenda-prev" type="button" disabled>Previous</button><span class="agenda-page" aria-live="polite"></span><button class="button button-secondary agenda-next" type="button" disabled>Next</button></div>
-        <div class="lead-details-host"></div></div></section>`
+        </div></section>`
     });
     mount($("#followup-agenda"), company, initialQueue);
   }
@@ -58,7 +58,7 @@
     const prev = root.find(".agenda-prev"), next = root.find(".agenda-next"), table = root.find(".table-wrap");
     let queue = Object.prototype.hasOwnProperty.call(queues, initialQueue) ? initialQueue : "today", page = 1, pageSize = 20, pages = 0, sequence = 0, loading = false, visibleRows = [];
     root.find(".agenda-queue").val(queue);
-    const details = F.leadDetails.mount(root.find(".lead-details-host"), company, load);
+
 
     function load() {
       if (!root[0].isConnected) return;
@@ -83,7 +83,7 @@
         visibleRows = data.rows;
         root.find(".agenda-timezone").text("Institute timezone: " + (data.time_zone || "Asia/Kolkata") + ". Date inputs use your device local time and are saved in UTC.");
         root.find("tbody").html(F.leadList.rowsMarkup(visibleRows)); root.find(".enquiry-cards").html(F.leadList.cardsMarkup(visibleRows)); table.prop("hidden", !visibleRows.length);
-        message.text(visibleRows.length ? `${data.total_count} lead(s) ${selected.count}.` : selected.empty);
+        message.text(visibleRows.length ? `${data.total_count} ${visibleRows.length === 1 && data.total_count === 1 ? "enquiry" : "enquiries"} ${selected.count}.` : selected.empty);
         root.find(".agenda-page").text(pages ? `Page ${page} of ${pages}` : "0 results");
         prev.prop("disabled", page <= 1); next.prop("disabled", page >= pages);
       }).fail(failure => {
@@ -92,10 +92,10 @@
       }).always(() => { if (current()) { loading = false; root.removeAttr("aria-busy"); } });
     }
 
-    root.on("click", ".lead-view-details", function () {
+    root.on("click", ".preview-lead", function () {
       if (loading) return;
       const lead = visibleRows[Number($(this).attr("data-index"))];
-      if (lead) details.open(lead.lead_id);
+      if (lead) F.leadList.preview(lead, company, this);
     });
     root.find(".agenda-queue").on("change", function () {
       const value = $(this).val();

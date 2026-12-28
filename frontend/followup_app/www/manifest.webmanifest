@@ -1,13 +1,13 @@
 {
-  "name": "FollowUp Lead Workspace",
-  "short_name": "FollowUp",
-  "description": "Lead tracking and follow-up workspace for growing teams.",
+  "name": "AdmitOrbit",
+  "short_name": "AdmitOrbit",
+  "description": "Student enquiries, demos, admissions and fees for your institute.",
   "start_url": "./#/dashboard",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f4f6fb",
-  "theme_color": "#3157d5",
+  "background_color": "#f8f9fb",
+  "theme_color": "#931e46",
   "icons": [
     {
       "src": "assets/icons/app-icon.svg",
@@ -18,8 +18,8 @@
   ],
   "shortcuts": [
     {
-      "name": "Leads",
-      "short_name": "Leads",
+      "name": "Enquiries",
+      "short_name": "Enquiries",
       "url": "./#/leads"
     },
     {

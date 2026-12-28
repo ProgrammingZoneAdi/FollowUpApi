@@ -18,6 +18,9 @@ public class AutomationRule : CompanyBaseEntity
     public int DailyCap { get; set; } = 25;
     public int RecipientCap { get; set; } = 2;
     public string FeeTarget { get; set; } = "Deposit";
+    public string BodyBindingsJson { get; set; } = "[]";
+    public string UrlBinding { get; set; } = "";
+    public string BrochureUrl { get; set; } = "";
 }
 
 public class AutomationRun : CompanyBaseEntity

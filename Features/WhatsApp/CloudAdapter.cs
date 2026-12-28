@@ -34,7 +34,7 @@ public sealed class WhatsAppCloud(IHttpClientFactory clients, CloudSecrets secre
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secrets.Read(account).Token);
         if (body != null) request.Content = JsonContent.Create(body);
         using var response = await clients.CreateClient("WhatsAppCloud").SendAsync(request, ct);
-        if (!response.IsSuccessStatusCode) throw new HttpRequestException("Meta request not confirmed (HTTP " + (int)response.StatusCode + "). Check connection and account permissions.");
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException("Meta request not confirmed (HTTP " + (int)response.StatusCode + "). Check connection and account permissions.", null, response.StatusCode);
         return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
     }
     public async Task<string> Send(WhatsAppAccount a, string recipient, WhatsAppMessage m, CancellationToken ct)
@@ -42,7 +42,7 @@ public sealed class WhatsAppCloud(IHttpClientFactory clients, CloudSecrets secre
         // opaque callback identity reconciles acceptance even if the POST response is lost.
         var payload = new Dictionary<string, object> { ["messaging_product"] = "whatsapp", ["recipient_type"] = "individual", ["to"] = recipient,
             ["biz_opaque_callback_data"] = m.Id.ToString("N"), ["type"] = m.Kind == "Template" ? "template" : "text" };
-        if (m.Kind == "Template") payload["template"] = new { name = m.Template, language = new { code = m.Language } };
+        if (m.Kind == "Template") payload["template"] = new { name = m.Template, language = new { code = m.Language }, components = JsonSerializer.Deserialize<JsonElement>(m.ComponentsJson) };
         else payload["text"] = new { body = m.Body, preview_url = false };
         var result = await Request(a, HttpMethod.Post, a.PhoneId + "/messages", payload, ct);
         return result.GetProperty("messages")[0].GetProperty("id").GetString() ?? throw new InvalidOperationException("Missing message identity");

@@ -70,7 +70,7 @@ await db.SaveChangesAsync(); db.ChangeTracker.Clear();
 var receipt = new FeeEntry { CompanyId = tenant.Id, FeeAccountId = fee.Id, Kind = "Receipt", AmountPaise = 100000, Evidence = "Manual", Method = "Cash", OccurredAt = now.AddMinutes(-5), UniqueKey = "partial-one" };
 db.AddRange(receipt,
     new FeeEntry { CompanyId = tenant.Id, FeeAccountId = fee.Id, Kind = "Receipt", AmountPaise = 200000, Evidence = "Manual", Method = "Bank", OccurredAt = now.AddMinutes(-4), UniqueKey = "partial-two" },
-    new FeeEntry { CompanyId = tenant.Id, FeeAccountId = fee.Id, Kind = "Receipt", AmountPaise = 1000000, Evidence = "Razorpay test", OccurredAt = now.AddMinutes(-3), UniqueKey = "sandbox-excluded" });
+    new FeeEntry { CompanyId = tenant.Id, FeeAccountId = fee.Id, Kind = "Receipt", AmountPaise = 1000000, Evidence = "Razorpay test", Mode = "test", Merchant = "acc_qa", OccurredAt = now.AddMinutes(-3), UniqueKey = "sandbox-excluded" });
 await db.SaveChangesAsync(); db.ChangeTracker.Clear();
 db.Add(new FeeEntry { CompanyId = tenant.Id, FeeAccountId = fee.Id, ReceiptId = receipt.Id, Kind = "Refund", AmountPaise = 50000, Evidence = "Manual", OccurredAt = now.AddMinutes(-2), UniqueKey = "refund-one" });
 await db.SaveChangesAsync(); db.ChangeTracker.Clear();

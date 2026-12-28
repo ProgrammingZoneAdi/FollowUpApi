@@ -29,7 +29,7 @@
   }
 
   function render() {
-    F.shell.render({ title: "Settings", subtitle: "Your account and company memberships", content: `<section id="current-user-profile">
+    F.shell.render({ title: "Settings", subtitle: "General & institute access", content: `<nav class="settings-links" aria-label="Settings areas"><a href="#/team">Team & access</a><a href="#/notifications">Notification preferences</a>${String(F.storage.getCompany()?.role).toLowerCase()==="owner"?`<a href="#/whatsapp?settings=1">Integrations · WhatsApp</a>`:""}</nav><section id="current-user-profile">
       <div class="toolbar"><h2>Account profile</h2><button class="button button-secondary profile-refresh" type="button">Refresh profile</button></div>
       <p class="profile-state" role="status" aria-live="polite"></p><p class="profile-error" role="alert" hidden></p>
       <button class="button button-secondary profile-retry" type="button" hidden>Retry profile</button><div class="profile-content"></div></section><div id="company-details-host"></div><div id="change-password-host"></div>` });

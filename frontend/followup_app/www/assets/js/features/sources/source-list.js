@@ -4,16 +4,16 @@
   const escape = FollowUp.escapeHtml;
 
   function rowsMarkup(rows, company) {
-    return rows.map((source, index) => `<tr><td>${escape(source.source_name)}</td><td>${escape(source.status)}</td>
-      <td>${FollowUp.sources.canManage(company) ? `<button class="button button-secondary source-edit" data-index="${index}" type="button">Edit</button>` : "—"}
+    return rows.map((source, index) => `<tr><td data-label="Source name"><span class="directory-entry">${FollowUp.ui.icon("sources")}${escape(source.source_name)}</span></td><td data-label="Status">${FollowUp.ui.badge(source.status)}</td>
+      <td data-label="Actions">${FollowUp.sources.canManage(company) ? `<button class="button button-secondary source-edit" data-index="${index}" type="button">Edit</button>` : "—"}
       ${FollowUp.sources.canDeactivate(company, source) ? `<button class="button button-secondary source-deactivate" data-index="${index}" type="button">Deactivate</button>` : ""}</td></tr>`).join("");
   }
 
   function mount(root, company) {
     root.html(`<section class="panel">
-      <div class="panel-header"><h3>Company lead sources</h3></div>
+      <div class="panel-header"><h3>Enquiry sources</h3></div>
       <div class="panel-body">
-        <form class="toolbar source-filters">
+        <form class="admin-search toolbar source-filters">
           <label class="form-group"><span class="form-label">Search source name</span>
             <input class="field" name="search" maxlength="100" type="search" /></label>
           <label class="form-group"><span class="form-label">Status</span>
@@ -26,7 +26,7 @@
         <p class="source-list-error" role="alert" hidden></p>
         <p class="source-deactivate-result" role="status" hidden></p>
         <button class="button button-secondary source-retry" type="button" hidden>Retry</button>
-        <div class="table-wrap" hidden><table class="data-table"><caption>Company lead sources</caption>
+        <div class="table-wrap" hidden><table class="data-table admin-table"><caption class="sr-only">Enquiry sources</caption>
           <thead><tr><th scope="col">Source name</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody></tbody></table></div>
         <div class="toolbar"><button class="button button-secondary source-prev" type="button" disabled>Previous</button>
           <span class="source-page" aria-live="polite"></span>

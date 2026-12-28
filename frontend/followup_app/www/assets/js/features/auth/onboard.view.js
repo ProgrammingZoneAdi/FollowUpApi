@@ -7,19 +7,19 @@
     $("#app").html(`
       <main class="login-page">
         <section class="login-visual">
-          <div class="login-brand"><span class="brand-mark">F</span> FollowUp</div>
+          <div class="login-brand"><span class="brand-mark" aria-hidden="true">A</span> AdmitOrbit</div>
           <div class="login-story">
-            <div class="eyebrow">Your team's next chapter</div>
-            <h1>Give every enquiry a place to grow.</h1>
-            <p>Create your company and its owner account to get started.</p>
+            <div class="eyebrow">Institute setup</div>
+            <h1>Start with your institute.</h1>
+            <p>After registration, sign in to add courses, invite your team and create your first enquiry.</p>
           </div>
         </section>
         <section class="login-form-side">
           <div class="login-card">
-            <h2>Create your company</h2>
-            <p>Set up your institute and its owner account.</p>
+            <h2>Create your institute</h2>
+            <p>These details create the first owner account.</p>
             <form class="login-form" id="onboard-form">
-              <label class="form-group"><span class="form-label">Company name</span>
+              <label class="form-group"><span class="form-label">Institute name</span>
                 <input class="field" name="company_name" autocomplete="organization" maxlength="200" required /></label>
               <label class="form-group"><span class="form-label">Owner name</span>
                 <input class="field" name="owner_name" autocomplete="name" maxlength="150" required /></label>
@@ -33,10 +33,10 @@
               <label class="form-group"><span class="form-label">Confirm password</span>
                 <input class="field" name="confirm_password" type="password" autocomplete="new-password" required /></label>
               <p id="onboard-error" role="alert" hidden></p>
-              <button class="button button-primary full-width" type="submit">Create company</button>
+              <button class="button button-primary full-width" type="submit">Create institute</button>
             </form>
             <section id="onboard-success" role="status" hidden>
-              <h3>Company created successfully</h3>
+              <h3>Institute created</h3>
               <p>Your owner account is ready. Sign in with the email/mobile and password you just registered.</p>
             </section>
             <p><a href="#/login">Back to sign in</a></p>
@@ -85,7 +85,7 @@
         .always(() => {
           submitting = false;
           form.removeAttr("aria-busy");
-          button.prop("disabled", false).text("Create company");
+          button.prop("disabled", false).text("Create institute");
         });
     });
   }

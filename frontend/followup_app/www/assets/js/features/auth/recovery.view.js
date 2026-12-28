@@ -6,10 +6,10 @@
     let token = new URLSearchParams(window.location.hash.split("?")[1] || "").get("token") || "";
     const title = forgot ? "Forgot your password?" : invite ? "Join your institute" : "Reset your password";
     $("#app").html(`<main class="login-page">
-      <section class="login-visual"><div class="login-brand"><span class="brand-mark">F</span> FollowUp</div>
-        <div class="login-story"><div class="eyebrow">Your secure workspace</div><h1>Get back to the conversations that matter.</h1><p>Keep your password and recovery links private.</p></div></section>
+      <section class="login-visual"><div class="login-brand"><span class="brand-mark" aria-hidden="true">A</span> AdmitOrbit</div>
+        <div class="login-story"><div class="eyebrow">Your secure workspace</div><h1>Access your institute securely.</h1><p>Use only the latest link from your email. Never share a password, reset link or invitation.</p></div></section>
       <section class="login-form-side"><div class="login-card"><h2 tabindex="-1" id="recovery-title">${title}</h2>
-        <p>${forgot ? "Enter your account email. For your privacy, we never confirm whether an account exists." : invite ? "New here? Choose a password. Already have a FollowUp account? Enter your current password; your account will not be reset." : "Choose 8–128 characters with uppercase, lowercase, a number and a special character. All previous sessions will end."}</p>
+        <p>${forgot ? "Enter your account email. For your privacy, we never confirm whether an account exists." : invite ? "New here? Choose a password. Already have an AdmitOrbit account? Enter your current password; your account will not be reset." : "Choose 8–128 characters with uppercase, lowercase, a number and a special character. All previous sessions will end."}</p>
         <p id="recovery-setup" role="status">Checking recovery setup…</p>
         <form class="login-form" id="recovery-form">
           ${forgot ? '<label class="form-group"><span class="form-label">Account email</span><input class="field" name="email" type="email" autocomplete="email" maxlength="254" required /></label>' : `<label class="form-group"><span class="form-label">${invite ? "Password" : "New password"}</span><input class="field" name="password" type="password" autocomplete="${invite ? "current-password" : "new-password"}" maxlength="128" required /></label><label class="form-group"><span class="form-label">Confirm password</span><input class="field" name="confirm" type="password" autocomplete="new-password" maxlength="128" required /></label><label class="checkbox-row"><input id="recovery-show" type="checkbox" /> Show passwords</label>`}

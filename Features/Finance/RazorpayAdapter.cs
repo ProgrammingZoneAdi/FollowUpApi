@@ -10,21 +10,30 @@ namespace FollowUpApi.Features.Finance;
 public sealed record Merchant(Guid Tenant, string AccountId, string KeyId, string Secret, string WebhookSecret, string Mode);
 public sealed class MerchantSettings(IConfiguration config)
 {
-    public Merchant Get(Guid tenant)
+    public Merchant Get(Guid tenant, string? mode = null, bool newOperation = true)
     {
-        var s = config.GetSection("Payments:Merchants:" + tenant);
-        var m = new Merchant(tenant, s["AccountId"] ?? "", s["KeyId"] ?? "", s["KeySecret"] ?? "", s["WebhookSecret"] ?? "", s["Mode"] ?? "test");
-        if (m.Mode != "test" || !m.KeyId.StartsWith("rzp_test_") || !m.AccountId.StartsWith("acc_") || m.Secret.Length < 8 || m.WebhookSecret.Length < 16)
-            throw new WorkspaceException(409, "Razorpay test merchant setup required. Live mode is gated until sandbox verification.");
-        if (config.GetSection("Payments:Merchants").GetChildren().Count(x => x["AccountId"] == m.AccountId) != 1)
+        var root = config.GetSection("Payments:Merchants:" + tenant); mode ??= root["Mode"] ?? "test";
+        var s = root.GetSection("Modes:" + mode).Exists() ? root.GetSection("Modes:" + mode) : root;
+        var m = new Merchant(tenant, s["AccountId"] ?? "", s["KeyId"] ?? "", s["KeySecret"] ?? "", s["WebhookSecret"] ?? "", mode);
+        if (mode is not ("test" or "live") || !m.KeyId.StartsWith("rzp_" + mode + "_", StringComparison.Ordinal) || !m.AccountId.StartsWith("acc_") || m.Secret.Length < 8 || m.WebhookSecret.Length < 16)
+            throw new WorkspaceException(409, "Configure the requested Razorpay merchant/mode credentials. Retain separate test credentials when activating live.");
+        if (newOperation && mode == "live" && (!root.GetValue("LiveEnabled", false) || !root.GetValue("SandboxVerified", false) || !root.GetValue("LiveWebhookVerified", false) || string.IsNullOrWhiteSpace(root["VerificationReference"])))
+            throw new WorkspaceException(409, "Live collection is disabled. Operator must record sandbox reconciliation, live webhook verification, an evidence reference and explicit LiveEnabled approval.");
+        if (config.GetSection("Payments:Merchants").GetChildren().Any(x => x.Key != tenant.ToString() && (x["AccountId"] == m.AccountId || x.GetSection("Modes").GetChildren().Any(y => y["AccountId"] == m.AccountId))))
             throw new WorkspaceException(409, "Merchant account must belong to exactly one institute.");
         return m;
     }
-    public Merchant Resolve(string account)
+    public Merchant Resolve(string account, byte[] body, string signature)
     {
-        var matches = config.GetSection("Payments:Merchants").GetChildren().Where(x => x["AccountId"] == account).ToArray();
-        if (matches.Length != 1 || !Guid.TryParse(matches[0].Key, out var tenant)) throw new WorkspaceException(401, "Unknown merchant.");
-        return Get(tenant);
+        var matches = new List<Merchant>();
+        foreach (var s in config.GetSection("Payments:Merchants").GetChildren())
+        if (Guid.TryParse(s.Key, out var tenant)) foreach (var mode in new[] { "test", "live" })
+        {
+            try { var m = Get(tenant, mode, false); if (m.AccountId == account && Verify(body, signature, m.WebhookSecret)) matches.Add(m); }
+            catch (WorkspaceException) { }
+        }
+        if (matches.Count != 1) throw new WorkspaceException(401, "Unknown or ambiguous signed merchant/mode. Use distinct webhook secrets for each mode.");
+        return matches[0];
     }
     public static bool Verify(byte[] body, string signature, string secret)
     {
@@ -54,7 +63,7 @@ public sealed class RazorpayAdapter(IHttpClientFactory factory) : IRazorpayAdapt
     }
     public Task<JsonElement> Create(Merchant m, FeeLink link, CancellationToken ct) => Send(m, HttpMethod.Post, "payment_links", new {
         amount = link.AmountPaise, currency = "INR", accept_partial = true, reference_id = link.Id.ToString("N"),
-        description = "Institute admission fee — test mode", notify = new { sms = false, email = false }, reminder_enable = false,
+        description = "Institute admission fee — " + m.Mode + " mode", notify = new { sms = false, email = false }, reminder_enable = false,
         notes = new { fee_account = link.FeeAccountId.ToString(), tenant = link.CompanyId.ToString() }
     }, ct);
     public async Task<JsonElement?> Find(Merchant m, string reference, CancellationToken ct)

@@ -14,4 +14,7 @@ public class AppUser : BaseEntity
 
     public long SecurityVersion { get; set; }
 
+    public string? NormalizedEmail { get; private set; }
+    public string? NormalizedMobile { get; private set; }
+
 }

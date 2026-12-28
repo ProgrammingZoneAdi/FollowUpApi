@@ -18,6 +18,8 @@ public class FeeEntry : CompanyBaseEntity
     public string Kind { get; set; } = "Receipt";
     public long AmountPaise { get; set; }
     public string Evidence { get; set; } = "Manual";
+    public string Mode { get; set; } = "manual";
+    public string Merchant { get; set; } = "";
     public string Method { get; set; } = "";
     public string Reference { get; set; } = "";
     public string Reason { get; set; } = "";
@@ -47,6 +49,7 @@ public class FeeLink : CompanyBaseEntity
 
 public class PaymentInbox : CompanyBaseEntity
 {
+    public string Mode { get; set; } = "test";
     public string Merchant { get; set; } = "";
     public string EventId { get; set; } = "";
     public string Hash { get; set; } = "";

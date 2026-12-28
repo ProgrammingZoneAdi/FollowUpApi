@@ -8,34 +8,35 @@
     return F.api.delete(`/api/companies/${encodeURIComponent(companyId)}/leads/${encodeURIComponent(leadId)}`);
   }
   function dateText(value) {
-    if (!value) return "Not recorded";
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? "Not recorded" : date.toLocaleString("en-IN", {
-      timeZone: F.instituteTimeZone || "Asia/Kolkata", timeZoneName: "short"
-    });
+    return F.dates.timestamp(value, undefined, "Not recorded");
   }
   function markup(lead) {
     const fields = [
-      ["Lead name", lead.lead_name], ["Mobile", lead.mobile], ["Email", lead.email || "Not provided"],
+      ["Student", lead.lead_name], ["Mobile", lead.mobile],
+      ["Email", lead.email || "Not provided"], ["Assigned to", lead.assigned_to_name || "Unassigned"],
       ["Course", lead.course_name || "Not selected"], ["Source", lead.source_name || "Not selected"],
-      ["Assigned to", lead.assigned_to_name || "Unassigned"], ["Status", lead.status], ["Priority", lead.priority],
+      ["Status", lead.status], ["Priority", lead.priority],
       ["Next follow-up", lead.next_follow_up_date ? dateText(lead.next_follow_up_date) : "Not scheduled"],
-      ["Last follow-up", dateText(lead.last_follow_up_date)], ["Lost reason", lead.lost_reason || "—"],
+      ["Last follow-up", dateText(lead.last_follow_up_date)],
       ["Created", dateText(lead.created_on)], ["Updated", dateText(lead.updated_on)]
     ];
-    return `<dl class="form-grid">${fields.map(([label, value]) => `<div><dt class="form-label">${label}</dt><dd class="lead-detail-value">${F.escapeHtml(value)}</dd></div>`).join("")}</dl>`;
+    if (lead.lost_reason || lead.status === "Lost") fields.push(["Lost reason", lead.lost_reason || "Not recorded"]);
+    return `<dl class="form-grid enquiry-facts">${fields.map(([label, value]) => `
+      <div><dt class="form-label">${label}</dt>
+        <dd class="lead-detail-value">${label === "Status" ? F.ui.badge(value) : F.escapeHtml(value)}</dd></div>`).join("")}</dl>`;
   }
   function mount(root, company, refreshList = () => {}, onClose = () => {}, embedded = false) {
     const tag = embedded ? "section" : "dialog";
     root.html(`<${tag} class="${embedded ? 'panel enquiry-detail-page' : 'dialog lead-details-dialog'}" aria-labelledby="lead-details-title">
-      <header class="dialog-header"><h3 id="lead-details-title">Enquiry details</h3><button class="icon-button details-close" type="button" aria-label="Close enquiry details">${F.ui.icon("close")}</button></header>
-      <div class="dialog-body"><p>Displayed dates use the institute timezone. Scheduling inputs explicitly use your device local time.</p>
+      <header class="dialog-header"><h3 id="lead-details-title" tabindex="-1">Enquiry details</h3><button class="icon-button details-close" type="button" aria-label="Close enquiry details">${F.ui.icon("close")}</button></header>
+      <div class="dialog-body">
         <p class="details-state" role="status" aria-live="polite"></p><p class="details-error" role="alert" hidden></p>
         <div class="details-content"></div></div>
       <footer class="dialog-footer"><button class="button button-secondary details-refresh" type="button">Refresh details</button>
-        <button class="button button-secondary details-deactivate" type="button" hidden>Deactivate lead</button>
+        <button class="button button-danger details-deactivate" type="button" hidden>Deactivate enquiry</button>
         <button class="button button-primary details-close" type="button">Close</button></footer></${tag}>`);
     const dialog = root.find(embedded ? ".enquiry-detail-page" : "dialog");
+    if (embedded) { dialog.find(".dialog-header").attr("class","sr-only"); dialog.find(".details-close").remove(); dialog.find(".dialog-footer").attr("class","record-tools"); }
     function close() { if (embedded) dialog.triggerHandler("close"); else dialog[0].close(); }
     const content = root.find(".details-content"), error = root.find(".details-error"), state = root.find(".details-state");
     const refresh = root.find(".details-refresh");
@@ -69,27 +70,71 @@
         if (!lead || lead.lead_id !== leadId || lead.company_id !== company.company_id) {
           error.text("Unexpected lead response. Please refresh.").prop("hidden", false); return;
         }
-        content.html('<nav class="detail-sections" aria-label="Enquiry sections"><button class="button button-secondary" data-section="overview" type="button">Overview</button><button class="button button-secondary" data-section="activity" type="button">Activity &amp; follow-ups</button></nav><section data-detail-section="overview">' + markup(lead) + '<div class="lead-edit-host"></div><div class="lead-assignment-host"></div><div class="lead-status-host"></div></section><section data-detail-section="activity"><div class="lead-followup-host"></div><div class="followup-history-host"></div></section>');
+        content.html(`<nav class="detail-sections" aria-label="Enquiry sections">
+          <button class="button button-secondary" data-section="overview" type="button">${F.ui.icon("panel")} Overview</button>
+          <button class="button button-secondary" data-section="activity" type="button">${F.ui.icon("clock")} Activity</button>
+          <button class="button button-secondary" data-section="demos" type="button">${F.ui.icon("today")} Demos & admission</button>
+          <button class="button button-secondary" data-section="payments" type="button">${F.ui.icon("payments")} Payments</button>
+        </nav>
+        <section data-detail-section="overview">
+          <div class="applicant-detail-host"></div><h3 class="enquiry-summary-title">Current enquiry</h3>
+          ${markup(lead)}
+          <div class="lead-edit-host"></div><div class="lead-assignment-host"></div><div class="lead-status-host"></div>
+        </section>
+        <section data-detail-section="activity"><div class="lead-followup-host"></div><div class="followup-history-host"></div></section>
+        <section data-detail-section="demos"><div class="education-host"></div></section>
+        <section data-detail-section="payments"><div class="finance-host"></div></section>`);
+        const mounted = new Set();
         function showSection() {
+          if(!mounted.has(activeSection)) {
+            if(activeSection==="activity") F.workspace.timeline(content.find(".followup-history-host"), company, lead.lead_id);
+            if(activeSection==="demos") F.education.detail(content.find(".education-host"),company,lead.lead_id);
+            mounted.add(activeSection);
+          }
           content.find("[data-detail-section]").each(function () { this.hidden = $(this).attr("data-detail-section") !== activeSection; });
           content.find("[data-section]").each(function () { $(this).attr("aria-pressed", String($(this).attr("data-section") === activeSection)); });
         }
-        content.find(".detail-sections").append('<button class="button button-secondary" data-section="demos" type="button">Demos & admission</button>');
-        content.append('<section data-detail-section="demos"><div class="education-host"></div></section>');
-        F.education.detail(content.find(".education-host"), company, lead.lead_id);
-        content.find(".detail-sections").append('<button class="button button-secondary" data-section="payments" type="button">Payments</button>');
-        content.append('<section data-detail-section="payments"><div class="finance-host"></div></section>');
-        F.finance.detail(content.find(".finance-host"), company, lead.lead_id);
-        content.find("[data-section]").on("click", function () { activeSection = $(this).attr("data-section"); showSection(); });
+        const collect = $('<button class="button button-secondary" type="button" hidden>Collect Fees</button>');
+        const refreshFees = F.finance.detail(content.find(".finance-host"), company, lead.lead_id, collect, () => {
+          activeSection = "payments";
+          sessionStorage.setItem("followup.detail.tab."+company.company_id+"."+lead.lead_id, activeSection);
+          refreshList(); load();
+        });
+        content.find("[data-section]").on("click", async function () { if(F.drafts && !await F.drafts.confirmLeave())return;activeSection = $(this).attr("data-section");if(activeSection==="payments")refreshFees?.();sessionStorage.setItem("followup.detail.tab."+company.company_id+"."+lead.lead_id,activeSection);showSection(); });
+        activeSection=sessionStorage.getItem("followup.detail.tab."+company.company_id+"."+lead.lead_id)||activeSection;
         showSection();
-        content.find('[data-detail-section="overview"]').prepend('<div class="applicant-detail-host"></div><h4>Current enquiry</h4>');
+
         applicantEditor = F.applicants.detail(content.find(".applicant-detail-host"), company, lead.lead_id, () => { refreshList(); load(); });
-        F.workspace.timeline(content.find(".followup-history-host"), company, lead.lead_id);
+
         content.find(".lead-followup-host").prop("hidden", true);
-        content.prepend('<div class="transfer-actions"><button class="button button-primary quick-outcome" type="button">Record outcome & next action</button></div>');
-        content.find(".quick-outcome").on("click", function () { F.workspace.outcome(company, lead.lead_id, () => { refreshList(); load(); }, this); });
+        content.prepend('<div class="transfer-actions"><button class="button button-primary quick-outcome" type="button">Record outcome</button></div>');
+        content.find(".quick-outcome").after(collect).on("click", function () { F.workspace.outcome(company, lead.lead_id, () => { refreshList(); load(); }, this); });
         content.prepend('<div class="transfer-actions quick-contact"></div>');
         F.workspace.contact(content.find(".quick-contact"), company, lead.lead_id);
+        const heading = embedded ? "h1" : "h2";
+        content.prepend(`<div class="identity-line student-banner">
+          ${F.ui.avatar(lead.lead_name)}
+          <div>
+            <div class="student-title"><${heading}>${F.escapeHtml(lead.lead_name)}</${heading}>${F.ui.badge(lead.status)}</div>
+            <p class="record-course">${F.escapeHtml(lead.course_name || "Course not selected")} · ${F.escapeHtml(lead.source_name || "No source")}</p>
+            <p class="record-next">
+              <span>${F.ui.icon("team")}${F.escapeHtml(lead.assigned_to_name || "Unassigned")}</span>
+              <span>${F.ui.icon("today")}${F.escapeHtml(lead.next_follow_up_date ? dateText(lead.next_follow_up_date) : "No next action")}</span>
+            </p>
+          </div>
+        </div>`);
+        content.find(".detail-sections").on("keydown","button",function(ev){
+          if(!["ArrowLeft","ArrowRight"].includes(ev.key))return;
+          ev.preventDefault();const tabs=content.find("[data-section]").toArray();
+          tabs[(tabs.indexOf(this)+(ev.key==="ArrowRight"?1:-1)+tabs.length)%tabs.length].focus();
+        });
+        if (embedded) {
+          const header = $('<div class="record-bar"></div>').prependTo(content);
+          header.append(content.find(".identity-line"),content.find(".quick-contact"),content.find(".quick-outcome").parent());
+          const grid = $('<div class="record-grid"><aside class="record-context"></aside><div class="record-work"></div></div>').appendTo(content);
+          grid.find(".record-context").append(content.find(".applicant-detail-host"));
+          grid.find(".record-work").append(content.find(".detail-sections"), content.find("[data-detail-section]"));
+        }
         currentLead = lead;
         deactivateButton.prop("hidden", !F.leadCreate.canAssign(F.storage.getCompany()));
         editor = F.leadEditor.mount(content.find(".lead-edit-host"), company, lead, () => {
@@ -153,16 +198,16 @@
         deactivateButton.text("Deactivate lead");
       }
     });
-    root.find(".details-close").on("click", () => { if (canLeave()) close(); });
-    dialog.on("cancel", event => { if (!canLeave()) event.preventDefault(); });
+    root.find(".details-close").on("click", async () => { if (F.drafts ? await F.drafts.confirmLeave() : canLeave()) close(); });
+    dialog.on("cancel", async event => { event.preventDefault();if(F.drafts ? await F.drafts.confirmLeave() : canLeave())close(); });
     dialog.on("close", () => { sequence++; selected = null; content.empty(); onClose(); });
-    refresh.on("click", () => { if (canLeave()) load(); });
+    refresh.on("click", async () => { if (F.drafts ? await F.drafts.confirmLeave() : canLeave()) load(); });
     return {
       open(leadId) {
         if (deactivating) return;
         selected = leadId;
         if (!embedded && !dialog[0].open) dialog[0].showModal();
-        if (embedded) root.find(".dialog-header h3").attr("tabindex","-1")[0].focus();
+        if (embedded) root.find("#lead-details-title")[0].focus({preventScroll:true});
         load();
       }
     };

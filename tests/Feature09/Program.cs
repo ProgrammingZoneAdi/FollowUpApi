@@ -107,6 +107,35 @@ Check((await Manager(db).Qr(form.PublicKey, default)).Contains("<svg"), "Local s
 await Denied(() => Manager(db).Events(tenant.Id, staff.Id, 1, default), 403, "Counsellor cannot read rejected-event personal data");
 await Denied(() => Manager(db).Save(tenant.Id, owner.Id, form.Id, write with { Rules = [] }, default), 409, "Stale form version rejected");
 
+Check(!await db.WhatsAppConversations.AnyAsync(), "Generic-only contact permission never creates WhatsApp consent");
+await Manager(db).Save(tenant.Id, owner.Id, form.Id, write with { Version = form.Version, AllowWhatsApp = true, Rules = [] }, default); db.ChangeTracker.Clear();
+var waChallenge = Json(await Manager(db).Public(form.PublicKey, default)).GetProperty("challenge").GetString()!; clock.Offset += TimeSpan.FromSeconds(3);
+db.Add(new WhatsAppAccount { CompanyId = tenant.Id, Enabled = true, SyncedAt = DateTime.UtcNow, TemplatesJson = "[]" });
+db.Add(new AutomationRule { CompanyId = tenant.Id, Flow = "Acknowledgement", Purpose = "Utility", Enabled = true, CreatedBy = owner.Id, TimeZone = "Asia/Kolkata", StartHour = 0, EndHour = 24 });
+await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+var permitted = input with { EventKey = Guid.NewGuid(), Challenge = waChallenge, Phone = "9876543211", WhatsAppPermission = true };
+await Submit(permitted); await Submit(permitted); db.ChangeTracker.Clear();
+var waCapture = await db.CaptureEvents.AsNoTracking().SingleAsync(x => x.EventKey == permitted.EventKey);
+var waConversation = await db.WhatsAppConversations.AsNoTracking().SingleAsync();
+Check(await db.AutomationRuns.CountAsync(x => x.LeadId == waCapture.LeadId) == 1 && await db.WhatsAppConsents.CountAsync() == 1, "First permitted capture atomically schedules one acknowledgement, replay deduplicated");
+Check(waCapture.WhatsAppConsentText == CaptureManager.WhatsAppWording && waCapture.WhatsAppRecipient == "919876543211" && waConversation.OwnerId == null, "Exact consent wording/recipient retained; shared thread remains manager triage");
+await db.WhatsAppConversations.ExecuteUpdateAsync(x => x.SetProperty(c => c.BroadOptOut, true));
+await Submit(permitted with { EventKey = Guid.NewGuid(), Name = "Sibling after withdrawal" }); db.ChangeTracker.Clear();
+Check(await db.WhatsAppConsents.CountAsync() == 1 && await db.AutomationRuns.CountAsync() == 1 && await db.CaptureEvents.AnyAsync(x => x.WhatsAppResult.Contains("previous withdrawal")), "New sibling enquiry preserves recipient-wide withdrawal and stays usable");
+await db.WhatsAppAccounts.ExecuteUpdateAsync(x => x.SetProperty(a => a.Enabled, false));
+await Submit(permitted with { EventKey = Guid.NewGuid(), Phone = "9876543212" }); db.ChangeTracker.Clear();
+Check(await db.CaptureEvents.AnyAsync(x => x.WhatsAppResult.Contains("enable the WhatsApp")) && await db.AutomationRuns.CountAsync() == 1, "Disabled integration records explicit consent without fake queued delivery");
+Check(!await db.WhatsAppConversations.AnyAsync(x => x.CompanyId == other.Id), "Capture WhatsApp bridge is tenant isolated");
+
+var repairConsent = permitted with { EventKey = Guid.NewGuid(), CourseId = foreign.Id };
+await Denied(() => Manager(db).Submit(form.PublicKey, repairConsent, default), 400, "Invalid permitted capture retained for review");
+var repairEvent = await db.CaptureEvents.AsNoTracking().SingleAsync(x => x.EventKey == repairConsent.EventKey);
+await Manager(db).Recover(tenant.Id, owner.Id, repairEvent.Id, new(repairEvent.Version, "Retry", repairConsent with { CourseId = course.Id, Phone = "9876543213", WhatsAppPermission = false }, "Correct course and contact without transferring channel consent"), default);
+db.ChangeTracker.Clear();
+Check(!await db.WhatsAppConversations.AnyAsync(x => x.Recipient == "919876543213") &&
+    (await db.CaptureEvents.SingleAsync(x => x.Id == repairEvent.Id)).WhatsAppPermission,
+    "Recovery retains original evidence but never transfers withdrawn effective permission to a corrected number");
+
 var b = WebApplication.CreateBuilder(); b.WebHost.UseUrls("http://127.0.0.1:0"); b.Logging.ClearProviders();
 b.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(cs.ConnectionString));
 b.Services.AddSingleton<IConfiguration>(config); b.Services.AddSingleton<TimeProvider>(clock); b.Services.AddSingleton<IDataProtectionProvider>(protection);

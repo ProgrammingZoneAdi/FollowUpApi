@@ -30,15 +30,25 @@
 
   function markup(data) {
     const e = F.escapeHtml;
-    const stats = metrics.map(([key, label, foot]) => `<article class="stat-card"><div class="stat-top"><span class="stat-label">${label}</span></div>
+    const symbols = {
+      total_leads: ['enquiries', 'wine'], active_leads: ['team', 'purple'],
+      converted_leads: ['courses', 'green'], conversion_rate: ['dashboard', 'green'],
+      today_follow_ups: ['today', 'wine'], late_today_follow_ups: ['agenda', 'amber'],
+      overdue_follow_ups: ['bell', 'amber'], upcoming_follow_ups: ['today', 'purple'],
+      unscheduled_leads: ['agenda', 'wine']
+    };
+    const stats = metrics.map(([key, label, foot]) => `<article class="stat-card report-metric report-tone-${symbols[key][1]}">
+      <div class="stat-label"><span class="stat-icon">${F.ui.icon(symbols[key][0])}</span>${label}</div>
       <div class="stat-value">${e(key === "conversion_rate" ? `${data[key].toFixed(2)}%` : data[key].toLocaleString("en-IN"))}</div><div class="stat-foot">${foot}</div>${key === "unscheduled_leads" ? '<a href="#/follow-ups/needs-scheduling">Open needs scheduling</a>' : key === "late_today_follow_ups" ? '<a href="#/follow-ups/late-today">Open late today</a>' : ""}</article>`).join("");
-    const pipeline = data.pipeline.map(item => `<tr><th scope="row">${e(item.status)}</th><td>${e(item.count)}</td></tr>`).join("");
+    const largestStage = Math.max(1, ...data.pipeline.map(item => item.count));
+    const pipeline = data.pipeline.map(item => `<tr><th scope="row">${e(item.status)}
+      <progress aria-label="Leads relative to largest stage" value="${item.count}" max="${largestStage}"></progress></th><td>${e(item.count)}</td></tr>`).join("");
     const appointments = data.next_follow_ups_today.map((lead, index) => `<div class="followup-item"><div>
       <div class="followup-name">${e(lead.lead_name)}</div><div class="followup-detail">${e(F.leadDetails.dateText(lead.next_follow_up_date))}</div>
       <div class="followup-detail">${e(lead.course_name || "No course")} · ${e(lead.status)} · ${e(lead.assigned_to_name || "Unassigned")}</div></div>
       <button class="button button-secondary dashboard-lead-details" data-index="${index}" type="button">View details</button></div>`).join("");
     return `<div class="summary-context"><span class="summary-scope">${data.scope === "Company" ? "Company overview" : "Assigned to you"}</span>
-      <span>${e(data.summary_date)} · ${e(data.time_zone)}</span>
+      <span>${e(F.dates.day(data.summary_date))} · ${e(data.time_zone)}</span>
       <details><summary>Updated ${e(F.leadDetails.dateText(data.generated_at))}</summary><p>Daily totals and appointment display use ${e(data.time_zone)}. Late today is included in Due today, not Overdue.</p></details></div>
       <section class="stats-grid" aria-label="Lead summary">${stats}</section>
       <section class="dashboard-grid"><article class="panel"><header class="panel-header"><div><h3>Lead pipeline</h3><p>Current distribution across stages</p></div><a class="button button-ghost" href="#/leads">View all</a></header>
@@ -54,7 +64,7 @@
       return;
     }
     F.shell.render({ title: "Dashboard", subtitle: `Lead summary for ${company.company_name}`, content: `<section id="live-dashboard">
-      <div class="page-heading"><div><h2>Your workspace overview</h2><p>Live company data. Refresh to fetch the latest summary.</p></div><div class="toolbar"><button class="button button-secondary dashboard-refresh" type="button">Refresh summary</button><a class="button button-primary" href="#/leads">＋ Add lead</a></div></div>
+      <div class="page-heading"><div><h2>Enquiry overview</h2><p>Pipeline and appointments in your workspace.</p></div><div class="toolbar"><button class="button button-secondary dashboard-refresh" type="button">Refresh summary</button><a class="button button-primary" href="#/leads?new=1">${F.ui.icon("plus")} New enquiry</a></div></div>
       <p class="dashboard-state" role="status" aria-live="polite"></p><p class="dashboard-error" role="alert" hidden></p><button class="button button-secondary dashboard-retry" type="button" hidden>Retry summary</button>
       <div class="dashboard-summary"></div><div class="lead-details-host"></div></section>` });
     mount($("#live-dashboard"), company);

@@ -4,7 +4,7 @@
   const company = () => F.storage.getCompany();
   const base = () => `/api/companies/${company().company_id}/education`;
   const get = path => F.api.get(base() + path);
-  const date = value => value ? new Date(value).toLocaleString("en-IN", { timeZone: F.instituteTimeZone || "Asia/Kolkata" }) : "Not scheduled";
+  const date = value => value ? window.FollowUp.dates.timestamp(value) : "Not scheduled";
   const calendarDate = value => { const p = Object.fromEntries(new Intl.DateTimeFormat("en", { timeZone:F.instituteTimeZone || "Asia/Kolkata", year:"numeric", month:"2-digit", day:"2-digit" }).formatToParts(new Date(value)).map(x => [x.type,x.value])); return `${p.year}-${p.month}-${p.day}`; };
   const local = value => { const d = new Date(value); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
   const options = (items, selected) => items.map(x => `<option value="${e(x.id)}" ${String(x.id) === String(selected) ? "selected" : ""}>${e(x.name)}</option>`).join("");
@@ -55,7 +55,7 @@
         location: booking.location, outcome: value, version: booking.version }), after, opener);
   }
   function bookingCard(b, student, extra = "") {
-    return `<article class="workspace-card"><h3><a href="#/leads/${b.leadId}">${e(student)}</a></h3><p>${e(date(b.startsAt))} – ${e(date(b.endsAt))}</p><p>${e(b.location)} · <strong>${e(b.outcome)}</strong> · Version ${b.version}</p>${extra}<div class="transfer-actions">${["Booked", "No-show"].includes(b.outcome) ? `<button class="button button-secondary" data-reschedule="${b.id}">Reschedule</button><button class="button button-secondary" data-cancel="${b.id}">Cancel demo</button>` : ""}${b.outcome === "Booked" ? `<button class="button button-primary" data-attend="${b.id}">Attended</button><button class="button button-secondary" data-missed="${b.id}">No-show</button>` : ""}</div></article>`;
+    return `<article class="workspace-card demo-booking"><h3 class="directory-entry">${F.ui.avatar(student)}<a href="#/leads/${b.leadId}">${e(student)}</a></h3><p>${e(date(b.startsAt))} – ${e(date(b.endsAt))}</p><p>${e(b.location)} · ${F.ui.badge(b.outcome)}</p>${extra}<div class="transfer-actions">${["Booked", "No-show"].includes(b.outcome) ? `<button class="button button-secondary" data-reschedule="${b.id}">Reschedule</button><button class="button button-danger" data-cancel="${b.id}">Cancel demo</button>` : ""}${b.outcome === "Booked" ? `<button class="button button-primary" data-attend="${b.id}">Attended</button><button class="button button-secondary" data-missed="${b.id}">No-show</button>` : ""}</div></article>`;
   }
   function wire(root, bookings, catalog, load, detail) {
     root.find("[data-reschedule]").on("click", async function () { const b = bookings.find(x => x.id === this.dataset.reschedule); try { book(catalog, detail || await get("/enquiries/" + b.leadId), b, load, this); } catch (failure) { F.toast(failure.message, "error"); } });
@@ -67,11 +67,11 @@
       try {
         const [d, c] = await Promise.all([get("/enquiries/" + leadId), get("/catalog")]); if (!root[0].isConnected) return;
         const intake = c.intakes.find(x => x.id === d.intakeId);
-        root.html(`<h3>Demos & admission</h3><p><strong>Education:</strong> ${e(d.stage)} · <strong>Sales status:</strong> ${e(d.status)}</p><p><strong>Intake:</strong> ${e(intake?.name || "Not selected")} · <strong>Next action:</strong> ${e(date(d.nextFollowUpDate))}</p><p>${e(d.payment)}</p><div class="transfer-actions"><button class="button button-secondary edu-plan">Choose intake / stage</button><button class="button button-primary edu-book">Book demo</button>${d.manager ? '<button class="button button-secondary edu-admission">Admission / fee commitment</button>' : ""}<button class="button button-secondary edu-refresh">Refresh</button></div>${d.admission ? `<div class="panel panel-body"><strong>Admission ${e(d.admission.state)}</strong><p>Agreed fee: ${new Intl.NumberFormat("en-IN", {style:"currency",currency:"INR"}).format(d.admission.agreedFeePaise/100)} (not collected money)</p><p>Admission date: ${e(d.admission.admissionDate || "Not confirmed")}</p></div>` : '<p>No admission recorded. Legacy Won is not verification.</p>'}<div class="edu-bookings">${d.bookings.length ? d.bookings.map(b => bookingCard(b, d.leadName)).join("") : '<p>No demos booked yet.</p>'}</div>`);
+        root.html(`<h3>Demos & admission</h3><p><strong>Education:</strong> ${e(d.stage)} · <strong>Sales status:</strong> ${e(d.status)}</p><p><strong>Intake:</strong> ${e(intake?.name || "Not selected")} · <strong>Next action:</strong> ${e(date(d.nextFollowUpDate))}</p><p>${e(d.payment)}</p><div class="transfer-actions"><button class="button button-secondary edu-plan">Choose intake / stage</button><button class="button button-primary edu-book">Book demo</button>${d.manager ? '<button class="button button-secondary edu-admission">Admission / fee commitment</button>' : ""}<button class="button button-secondary edu-refresh">Refresh</button></div>${d.admission ? `<div class="panel panel-body"><strong>Admission ${e(d.admission.state)}</strong><p>Agreed fee: ${new Intl.NumberFormat("en-IN", {style:"currency",currency:"INR"}).format(d.admission.agreedFeePaise/100)} (not collected money)</p><p>Admission date: ${e(F.dates.day(d.admission.admissionDate, undefined, "Not confirmed"))}</p></div>` : '<p>No verified admission yet.</p>'}<div class="edu-bookings">${d.bookings.length ? d.bookings.map(b => bookingCard(b, d.leadName)).join("") : '<p>No demos booked yet.</p>'}</div>`);
         root.find(".edu-refresh").on("click", load);
         root.find(".edu-plan").on("click", function () {
           const choices = c.intakes.filter(x => x.courseId === d.courseId && (x.state === "Active" || x.id === d.intakeId)).map(x => ({id:x.id,name:x.name + " · " + x.state}));
-          editor("Intake & education stage", select("Intake", "intakeId", choices, d.intakeId) + select("Education stage", "stage", states(c.stages), d.stage) + '<p>This explicit stage change projects to a legacy sales status; it does not prove payment or attendance.</p>', "/enquiries/" + leadId + "/plan", v => ({...v,expectedUpdatedOn:d.expectedUpdatedOn}), load, this);
+          editor("Intake & education stage", select("Intake", "intakeId", choices, d.intakeId) + select("Education stage", "stage", states(c.stages), d.stage) + '<p>Changing stage can update sales status. Attendance and payment are recorded separately.</p>', "/enquiries/" + leadId + "/plan", v => ({...v,expectedUpdatedOn:d.expectedUpdatedOn}), load, this);
         });
         root.find(".edu-book").on("click", function () { book(c, d, null, load, this); });
         root.find(".edu-admission").on("click", function () {
@@ -99,22 +99,40 @@
     const root = $(".edu-results"), status = $(".edu-status"); let seq = 0;
     async function load() {
       const n = ++seq; status.text("Loading demo agenda…");
+      range.prop("hidden", mode==="No-show recovery").find("h2").text(F.dates.day(start)+" – "+F.dates.day(offset(6)));
       try {
         F.ui.saveContext(key,{mode,start,page});
         const [data,catalog] = await Promise.all([get("/week?" + new URLSearchParams({start,recovery:mode === "No-show recovery",page})),get("/catalog")]);
         if (n !== seq || !root[0].isConnected) return; F.instituteTimeZone = data.timeZone;
-        status.text(`${data.total} demos · ${data.timeZone}. Recovery includes all unresolved no-shows. Book from an enquiry's Demos section.`);
+        status.text(`${data.total} demos · ${data.timeZone}. ${mode==="No-show recovery"?"All unresolved no-shows.":"Book from an enquiry’s Demos section."}`);
         root.toggleClass("demo-week", mode === "Week");
         const card = x => bookingCard(x.booking,x.student,`<p>${e(x.course)} · ${e(x.intake)} · ${e(x.counsellor)}</p><p>Education: ${e(x.stage || (x.leadStatus === "Won" ? "Legacy won / unverified" : "Not reviewed"))} · Next action: ${e(date(x.nextAction))}</p>`);
         if (mode === "Week") {
           const dateKey = calendarDate;
-          root.html(Array.from({length:7},(_,i) => { const day = new Date(start+"T12:00:00Z"); day.setUTCDate(day.getUTCDate()+i); const key=day.toISOString().slice(0,10); const rows=data.rows.filter(x=>dateKey(x.booking.startsAt)===key); return `<section><h3>${e(key)}</h3>${rows.length?rows.map(card).join(""):'<p>No demos on this page</p>'}</section>`; }).join(""));
-        } else root.html(data.rows.length ? data.rows.map(card).join("") : '<div class="empty-state"><h3>No demos in this view</h3><p>Choose another week or book from an enquiry.</p></div>');
+          root.html(Array.from({length:7},(_,i) => { const day = new Date(start+"T12:00:00Z"); day.setUTCDate(day.getUTCDate()+i); const key=day.toISOString().slice(0,10); const rows=data.rows.filter(x=>dateKey(x.booking.startsAt)===key); return `<section><h3>${e(F.dates.day(key))}</h3>${rows.length?rows.map(card).join(""):'<p>No demos on this page</p>'}</section>`; }).join(""));
+        } else root.html(data.rows.length ? data.rows.map((row,i,rows)=> (i && calendarDate(rows[i-1].booking.startsAt)===calendarDate(row.booking.startsAt)?"":"<h3>"+e(F.dates.day(row.booking.startsAt))+"</h3>")+card(row)).join("") : '<div class="empty-state">' + F.ui.icon("today") + '<h3>No demos in this view</h3><p>Choose another week or book from an enquiry.</p><a class="button button-secondary" href="#/leads">Browse enquiries</a></div>');
         $(".edu-page").text(`Page ${page} of ${Math.max(1,Math.ceil(data.total/20))}`); $(".edu-prev").prop("disabled",page<=1); $(".edu-next").prop("disabled",page*20>=data.total);
         wire(root,data.rows.map(x=>x.booking),catalog,load);
       } catch (failure) { status.text(failure.message + " Apply filters to retry. Previously shown results may be stale."); }
     }
-    $(".edu-filters").on("submit",function(ev){ev.preventDefault();const v=Object.fromEntries(new FormData(this));start=v.start;mode=v.mode;page=1;load();});
+    const view=$(".edu-filters [name=mode]"), modes=$('<div class="segments" aria-label="Agenda view"></div>');
+    view.closest("label").prop("hidden",true);
+    view.find("option").each(function(){modes.append($('<button type="button" class="button">').text(this.value==="List"?"Agenda":this.text).attr("aria-pressed",String(this.selected)).on("click",()=>{
+      view.val(this.value);modes.children().attr("aria-pressed","false").eq(this.index).attr("aria-pressed","true");$(".edu-filters").trigger("submit");
+    }));});
+    const range=$('<div class="week-range"><h2></h2><button class="button button-secondary" data-shift="-7">Previous week</button><button class="button button-secondary" data-shift="0">Today</button><button class="button button-secondary" data-shift="7">Next week</button></div>');
+    $(".edu-filters").before(modes,range);
+    function offset(days) {
+      const day=new Date(start+"T12:00:00Z");
+      day.setUTCDate(day.getUTCDate()+days);
+      return day.toISOString().slice(0,10);
+    }
+    range.on("click","button",function(){
+      const days=Number(this.dataset.shift);
+      $(".edu-filters [name=start]").val(days ? offset(days) : calendarDate(new Date()));
+      $(".edu-filters").trigger("submit");
+    });
+    $(".edu-filters").on("submit",function(ev){ev.preventDefault();F.drafts?.clean(this);const v=Object.fromEntries(new FormData(this));start=v.start;mode=v.mode;page=1;load();});
     $(".edu-prev").on("click",()=>{page--;load();}); $(".edu-next").on("click",()=>{page++;load();}); load();
   }
   function intakes() {
@@ -124,7 +142,7 @@
       root.html('<p role="status">Loading intakes…</p>');
       try {
         const c=await get("/catalog"); if(!root[0].isConnected)return;
-        root.html(`<div class="transfer-actions">${c.manager?'<button class="button button-primary intake-new">Create intake</button>':""}<a href="#/courses">Courses</a><a href="#/demos">Demo agenda</a></div>${c.intakes.length?c.intakes.map(x=>`<article class="workspace-card"><h3>${e(x.name)}</h3><p>${e(c.courses.find(y=>y.id===x.courseId)?.name)} · ${e(x.state)} · ${e(x.startsOn)} – ${e(x.endsOn || "Open ended")}</p><p>Demo capacity per group session: ${x.demoCapacity}</p>${c.manager?`<button class="button button-secondary" data-intake="${x.id}">Edit intake</button>`:""}</article>`).join(""):'<p>No intakes yet. An Owner/Admin can create one.</p>'}`);
+        root.html(`<div class="transfer-actions">${c.manager?'<button class="button button-primary intake-new">Create intake</button>':""}<a href="#/courses">Courses</a><a href="#/demos">Demo agenda</a></div>${c.intakes.length?c.intakes.map(x=>`<article class="workspace-card"><h3>${e(x.name)}</h3><p>${e(c.courses.find(y=>y.id===x.courseId)?.name)} · ${e(x.state)} · ${e(F.dates.day(x.startsOn))} – ${e(F.dates.day(x.endsOn, undefined, "Open ended"))}</p><p>Demo capacity per group session: ${x.demoCapacity}</p>${c.manager?`<button class="button button-secondary" data-intake="${x.id}">Edit intake</button>`:""}</article>`).join(""):'<p>No intakes yet. An Owner/Admin can create one.</p>'}`);
         function edit(item,opener){editor(item?"Edit intake":"Create intake",select("Course","courseId",c.courses,item?.courseId)+field("Intake name","name","text",item?.name || "",'required maxlength="120"')+field("Starts on","startsOn","date",item?.startsOn || "","required")+field("Ends on (optional)","endsOn","date",item?.endsOn || "")+select("State","state",states(["Active","Closed"]),item?.state)+field("Demo group capacity","demoCapacity","number",item?.demoCapacity || 1,'required min="1" max="500"'),"/intakes"+(item?"/"+item.id:""),v=>({...v,endsOn:v.endsOn||null,demoCapacity:Number(v.demoCapacity),version:item?.version||0}),load,opener);}
         root.find(".intake-new").on("click",function(){edit(null,this);});root.find("[data-intake]").on("click",function(){edit(c.intakes.find(x=>x.id===this.dataset.intake),this);});
       }catch(failure){root.html(`<p role="alert">${e(failure.message)}</p><button class="button button-secondary retry">Retry</button>`);root.find(".retry").on("click",load);}

@@ -100,6 +100,10 @@ await db.DemoBookings.Where(x => x.Id == overlap.Id).ExecuteUpdateAsync(s => s.S
 await db.Leads.Where(x => x.Id == lead.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedOn, DateTime.UtcNow));
 await Reject(() => service.Handover(tenant, owner, staff.Id, new(Guid.NewGuid(), oldHash, next.Id), default), 409, "Changed work invalidates preview");
 Check(await db.LinkCompanyUsers.AnyAsync(x => x.CompanyId == tenant && x.UserId == staff.Id && x.Status == "Active"), "Rejected handover leaves staff active");
+await db.CourseIntakes.Where(x => x.Id == intake.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.DemoCapacity, 2));
+var compatible = new DemoBooking { CompanyId = tenant, LeadId = first.Id, CourseId = course.Id, IntakeId = intake.Id,
+    CounsellorId = next.Id, StartsAt = demo.StartsAt, EndsAt = demo.EndsAt, Location = demo.Location };
+db.Add(compatible); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
 preview = Json(await service.Preview(tenant, owner, staff.Id, default));
 var request = new HandoverWrite(Guid.NewGuid(), preview.GetProperty("previewHash").GetString()!, next.Id);
 async Task ConcurrentHandover()
@@ -112,6 +116,7 @@ async Task ConcurrentHandover()
 }
 await Task.WhenAll(ConcurrentHandover(), ConcurrentHandover()); db.ChangeTracker.Clear();
 Check(await db.StaffHandovers.CountAsync() == 1, "Concurrent handovers produce one audit");
+Check(await db.DemoBookings.CountAsync(x => x.IntakeId == intake.Id && x.CounsellorId == next.Id && x.Outcome == "Booked") == 2, "F04 compatible group survives concurrent handover within capacity");
 Check(await db.Leads.CountAsync(x => x.CompanyId == tenant && x.AssignedToUserId == next.Id) == 2, "Atomic transfer includes closed financial context");
 Check(await db.LeadAssignmentEvents.CountAsync(x => x.CompanyId == tenant && x.PreviousUserId == staff.Id) == 2, "Assignment audit preserved");
 Check(await db.DemoBookings.AnyAsync(x => x.Id == demo.Id && x.CounsellorId == next.Id && x.Version == 2), "Booked demo transferred with version event");
